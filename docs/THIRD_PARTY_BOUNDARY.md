@@ -31,3 +31,9 @@ Before distributing a paid build, review the exact final dependency inventory,
 native-library notices, all chosen model terms and service agreements; ship their
 required notices and obtain any required permissions. Do not interpret a remote
 protocol connection as resolving all possible licensing obligations.
+
+The reviewed desktop upgrade pins Electron45.4.1, builder26.18.0 and updater6.8.11.
+The original project MIT file is copied unchanged as resources/LICENSE.javo.txt.
+Actual packaged acceptance also requires Electron's LICENSE.electron.txt and
+LICENSES.chromium.html; preserving upstream notices is part of distribution.
+No model weights or restricted external runtimes are added by this upgrade.

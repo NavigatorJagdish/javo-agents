@@ -34,7 +34,11 @@ verified-result and rejection-without-dispatch paths. Its audit is0critical,
 runtime production-ready. Original MIT notice remains unchanged; n8n and model
 files remain outside application/source bundles. Voice/workflow runtime source
 f8c18fc passed all four checks including real frozen speech and installer;
-later Windows specialist-browser failure is under investigation separately.
+later specialist admission-race protection passed all five checks at4715b53,
+including frozen specialist/workflow/voice and installer acceptance. A fresh
+Electron45/build-tool/PostCSS security upgrade has since passed local audits,
+20desktop lifecycle checks, actual development startup and both web builds;
+its new frozen installer/CI results must be checked independently.
 
 | Priority | Work remaining | Acceptance evidence needed |
 | --- | --- | --- |

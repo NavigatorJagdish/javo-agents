@@ -1,0 +1,3 @@
+overrides:
+  # Current builder consumers use the named matcher API retained in11.
+  'minimatch@>=9 <11': 11.0.9

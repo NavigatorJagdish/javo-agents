@@ -10,6 +10,8 @@ files:
   - public/**/*
   - package.json
 extraResources:
+  - from: ../../LICENSE
+    to: LICENSE.javo.txt
   - from: ../../apps/dashboard/dist
     to: dashboard
     filter:

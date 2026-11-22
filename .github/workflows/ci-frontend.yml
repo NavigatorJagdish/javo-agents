@@ -36,10 +36,10 @@ jobs:
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24.22.3"
 
       - name: Install pnpm and TypeScript 5.8 CLI
-        run: npm install -g pnpm@12 typescript@5.8
+        run: npm install -g pnpm@12.18.0 typescript@5.8
 
       - name: Build Shared Packages
         run: |
@@ -61,7 +61,7 @@ jobs:
 
       - name: Install Website dependencies
         working-directory: apps/website
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Typecheck & Build Website
         working-directory: apps/website
@@ -71,7 +71,7 @@ jobs:
 
       - name: Install Windows Electron Shell dependencies
         working-directory: apps/windows
-        run: pnpm install --no-frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Typecheck & Build Windows Electron Shell
         working-directory: apps/windows

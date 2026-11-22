@@ -7,6 +7,12 @@ on:
       - 'integrations/n8n-*.json'
       - 'scripts/prepare-n8n-acceptance.py'
       - 'scripts/verify-n8n-engine.py'
+      - 'scripts/verification_runtime.py'
+      - 'services/local-runtime/requirements.txt'
+      - 'services/local-runtime/app/api/routes/integrations.py'
+      - 'services/local-runtime/app/api/routes/workflows.py'
+      - 'services/local-runtime/app/services/integrations.py'
+      - 'services/local-runtime/app/services/workflow_jobs.py'
   workflow_dispatch:
 
 permissions:

@@ -98,3 +98,27 @@ them blindly merely to obtain a clean count. This runtime remains unsuitable
 for production activation with owner data. The laptop installation is partial;
 the isolated runner's results do not certify it. Seven loaded core node types
 are the tested boundary, not all n8n adapters or deployment security.
+
+## Fresh desktop, website and dashboard audit — 22 November
+
+The expanded audit found advisories outside the earlier dashboard/Python scope:
+old Windows dependencies had16high,26moderate and9low entries; the website had
+four PostCSS advisories. Those earlier clean results were not desktop/site
+clearance. Updated to Electron45.4.1, builder26.18.0, updater6.8.11 and PostCSS8.5.33.
+The new official Electron packages replace the unpatched legacy ZIP extractor.
+A scoped minimatch9/10→11.0.9 override covers the remaining builder advisory.
+Project/workspace configuration and lockfiles retain those exact resolutions.
+
+Fresh Windows and website audits now report zero known findings. The official
+npm bulk endpoint returned no advisories for262 dashboard lockfile packages;
+the first Node-based dashboard audit failed TLS and is not counted as success.
+The installed Python runtime audit also reports zero. These checks do not erase
+the separate external n8n findings above or certify absence of unknown flaws.
+
+Local Electron45 actual development startup/pages/quit/no-orphan acceptance,
+20 desktop lifecycle tests, dashboard build and website typecheck/static build
+passed. New-version frozen runtime/installer acceptance remains a separate CI
+gate. Packaging now includes the original Javo MIT file and verifies preserved
+Electron/Chromium notices. CI additionally audits all three JavaScript lock graphs
+and installed Python dependencies, retains reports and uses frozen installs with
+the reviewed package-manager version. New findings or audit errors fail those gates.

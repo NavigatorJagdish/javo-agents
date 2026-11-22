@@ -8,6 +8,13 @@ const path = require('node:path');
 (async () => {
   const exe = path.resolve(process.argv[2] || 'apps/windows/release/win-unpacked/Javo Agents.exe');
   assert(fs.existsSync(exe), 'Packaged desktop executable is missing');
+  const packageDir=path.dirname(exe);
+  for(const notice of ['LICENSE.electron.txt','LICENSES.chromium.html']) {
+    const file=path.join(packageDir,notice);
+    assert(fs.existsSync(file)&&fs.statSync(file).size>100,'Required upstream notice missing: '+notice);
+  }
+  assert.deepEqual(fs.readFileSync(path.join(packageDir,'resources/LICENSE.javo.txt')),
+    fs.readFileSync(path.resolve('LICENSE')),'Packaged Javo notice must retain the original MIT file');
   const suppliedProfile = process.env.JAVO_SMOKE_PROFILE;
   const profile = suppliedProfile ? path.resolve(suppliedProfile)
     : fs.mkdtempSync(path.join(os.tmpdir(), 'javo-packaged-'));
