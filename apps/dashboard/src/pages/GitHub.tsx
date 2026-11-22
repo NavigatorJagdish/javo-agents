@@ -70,7 +70,7 @@ export const GitHub: React.FC = () => {
             <div>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <Github className="h-5 w-5 text-[#00E5FF]" />
+                  <Github className="h-5 w-5 text-[#C8B184]" />
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                     {repo.name}
                   </h3>
@@ -84,7 +84,7 @@ export const GitHub: React.FC = () => {
               </p>
               <div className="mt-3 flex items-center gap-3 text-xs font-mono text-slate-400">
                 <span className="flex items-center gap-1">
-                  <GitBranch className="h-3.5 w-3.5 text-[#8B5CF6]" /> {repo.branch}
+                  <GitBranch className="h-3.5 w-3.5 text-[#B69B66]" /> {repo.branch}
                 </span>
                 <span>#{repo.commit}</span>
               </div>

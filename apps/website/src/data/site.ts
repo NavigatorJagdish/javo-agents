@@ -1,25 +1,25 @@
 export const SITE_CONFIG = {
   name: 'Javo Agents',
-  tagline: 'Your Fully Automated AI Team',
+  tagline: 'Your local creative workspace',
   version: '0.1.0-alpha',
-  releaseStatus: 'Alpha / Source Available',
+  releaseStatus: 'Development preview',
   license: 'MIT',
-  githubUrl: 'https://github.com/javo-agents/javo-agents',
-  githubReleasesUrl: 'https://github.com/javo-agents/javo-agents/releases',
-  githubDiscussionsUrl: 'https://github.com/javo-agents/javo-agents/discussions',
-  githubIssuesUrl: 'https://github.com/javo-agents/javo-agents/issues',
+  githubUrl: 'https://github.com/NavigatorJagdish/javo-agents',
+  githubReleasesUrl: 'https://github.com/NavigatorJagdish/javo-agents/releases',
+  githubDiscussionsUrl: 'https://github.com/NavigatorJagdish/javo-agents/discussions',
+  githubIssuesUrl: 'https://github.com/NavigatorJagdish/javo-agents/issues',
   websiteUrl: 'https://javoagents.org',
   windowsMinSpecs: {
     os: 'Windows 10 / 11 (64-bit)',
     ram: '8 GB RAM minimum (16 GB recommended)',
     storage: '10 GB free disk space (plus local Ollama models)',
-    runtime: 'Python 3.11+ & Node.js 20+ (or bundled Windows runtime)',
+    runtime: 'Development: Python 3.11+ and Node.js 24; packaged runtime is bundled',
   },
   androidMinSpecs: {
     os: 'Android 10 (API 29) or higher',
     ram: '4 GB RAM minimum',
     storage: '250 MB free storage',
-    note: 'Companion app pairs over LAN/TLS with your Windows Local Runtime.',
+    note: 'Android delivery and secure desktop pairing are in development.',
   },
 };
 
@@ -38,7 +38,7 @@ export const FOOTER_COLUMNS = [
     title: 'Product',
     links: [
       { label: 'Features', href: '/features' },
-      { label: '29 AI Agents', href: '/agents' },
+      { label: 'AI Team roadmap', href: '/agents' },
       { label: 'How It Works', href: '/how-it-works' },
       { label: 'Workflows', href: '/workflows' },
       { label: 'Voice Mode', href: '/voice' },
@@ -50,7 +50,7 @@ export const FOOTER_COLUMNS = [
     title: 'Resources',
     links: [
       { label: 'Documentation', href: '/docs' },
-      { label: 'Pricing ($0 Free)', href: '/pricing' },
+      { label: 'Pricing and availability', href: '/pricing' },
       { label: 'Changelog', href: '/changelog' },
       { label: 'Public Roadmap', href: '/roadmap' },
       { label: 'FAQ', href: '/faq' },

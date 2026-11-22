@@ -107,15 +107,15 @@ export const Analytics: React.FC = () => {
                 <YAxis stroke="#94A3B8" fontSize={12} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0F1736',
-                    borderColor: 'rgba(0,229,255,0.3)',
+                    backgroundColor: '#111112',
+                    borderColor: 'rgba(200, 177, 132,0.3)',
                     borderRadius: '12px',
                     color: '#fff',
                   }}
                 />
                 <Legend />
-                <Line type="monotone" dataKey="youtube" name="YouTube" stroke="#00E5FF" strokeWidth={2.5} dot={{ r: 3 }} />
-                <Line type="monotone" dataKey="instagram" name="Instagram" stroke="#8B5CF6" strokeWidth={2.5} dot={{ r: 3 }} />
+                <Line type="monotone" dataKey="youtube" name="YouTube" stroke="#C8B184" strokeWidth={2.5} dot={{ r: 3 }} />
+                <Line type="monotone" dataKey="instagram" name="Instagram" stroke="#B69B66" strokeWidth={2.5} dot={{ r: 3 }} />
                 <Line type="monotone" dataKey="x" name="X" stroke="#10B981" strokeWidth={2.5} dot={{ r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
@@ -134,15 +134,15 @@ export const Analytics: React.FC = () => {
                 <YAxis stroke="#94A3B8" fontSize={12} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0F1736',
-                    borderColor: 'rgba(139,92,246,0.35)',
+                    backgroundColor: '#111112',
+                    borderColor: 'rgba(182, 155, 102,0.35)',
                     borderRadius: '12px',
                     color: '#fff',
                   }}
                 />
                 <Legend />
-                <Bar dataKey="retention" name="Avg Retention %" fill="#00E5FF" radius={[8, 8, 0, 0]} />
-                <Bar dataKey="engagement" name="Engagement %" fill="#8B5CF6" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="retention" name="Avg Retention %" fill="#C8B184" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="engagement" name="Engagement %" fill="#B69B66" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

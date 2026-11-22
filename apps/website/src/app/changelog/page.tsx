@@ -25,11 +25,11 @@ export default function ChangelogPage() {
           <article key={entry.version} className="glass-card p-6 sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-white/10">
               <div className="flex items-center gap-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#00E5FF]/15 px-3 py-1 font-mono text-xs font-bold text-[#007B8F] dark:text-[#00E5FF]">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#C8B184]/15 px-3 py-1 font-mono text-xs font-bold text-[#816934] dark:text-[#C8B184]">
                   <Tag className="h-3.5 w-3.5" />
                   v{entry.version}
                 </span>
-                <span className="rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/10 px-2.5 py-0.5 text-xs font-medium text-[#6D28D9] dark:text-[#A78BFA]">
+                <span className="rounded-full border border-[#B69B66]/40 bg-[#B69B66]/10 px-2.5 py-0.5 text-xs font-medium text-[#6D28D9] dark:text-[#C8B184]">
                   {entry.status}
                 </span>
               </div>
@@ -38,7 +38,7 @@ export default function ChangelogPage() {
               </time>
             </div>
 
-            <p className="mt-4 text-sm leading-relaxed text-slate-700 dark:text-[#E2E6F0]/90">
+            <p className="mt-4 text-sm leading-relaxed text-slate-700 dark:text-[#F4F1EA]/90">
               {entry.summary}
             </p>
 
@@ -46,15 +46,15 @@ export default function ChangelogPage() {
               {entry.highlights.map((group) => (
                 <div
                   key={group.area}
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-[#0B1026]/80"
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-[#09090A]/80"
                 >
                   <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                     {group.area}
                   </h2>
-                  <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-slate-600 dark:text-[#E2E6F0]/80">
+                  <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-slate-600 dark:text-[#F4F1EA]/80">
                     {group.details.map((detail) => (
                       <li key={detail} className="flex items-start gap-2">
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00E5FF]" />
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#C8B184]" />
                         <span>{detail}</span>
                       </li>
                     ))}

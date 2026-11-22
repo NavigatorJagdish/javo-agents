@@ -55,7 +55,7 @@ export const Security: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card variant="status" glow="cyan">
           <div className="flex items-center gap-3">
-            <Shield className="h-5 w-5 text-[#00E5FF]" />
+            <Shield className="h-5 w-5 text-[#C8B184]" />
             <div>
               <p className="text-xs text-slate-400">Privacy Egress Firewall</p>
               <p className="text-base font-bold text-slate-900 dark:text-white">Strict Local-First</p>
@@ -68,7 +68,7 @@ export const Security: React.FC = () => {
 
         <Card variant="status" glow="violet">
           <div className="flex items-center gap-3">
-            <KeyRound className="h-5 w-5 text-[#8B5CF6]" />
+            <KeyRound className="h-5 w-5 text-[#B69B66]" />
             <div>
               <p className="text-xs text-slate-400">Credential Vault</p>
               <p className="text-base font-bold text-slate-900 dark:text-white">AES-256-GCM</p>
@@ -102,13 +102,13 @@ export const Security: React.FC = () => {
           {devices.map((dev) => (
             <div
               key={dev.id}
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#0B1026]/70 border border-slate-200 dark:border-white/10"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#09090A]/70 border border-slate-200 dark:border-white/10"
             >
               <div className="flex items-center gap-3">
                 {dev.type === 'desktop' ? (
-                  <Laptop className="h-5 w-5 text-[#00E5FF]" />
+                  <Laptop className="h-5 w-5 text-[#C8B184]" />
                 ) : (
-                  <Smartphone className="h-5 w-5 text-[#8B5CF6]" />
+                  <Smartphone className="h-5 w-5 text-[#B69B66]" />
                 )}
                 <div>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">{dev.name}</p>

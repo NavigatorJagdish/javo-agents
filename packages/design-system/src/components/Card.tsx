@@ -12,21 +12,21 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const variantClasses: Record<CardVariant, string> = {
   default:
-    'bg-white dark:bg-[#131C40]/90 border border-slate-200 dark:border-white/10 shadow-sm dark:shadow-none',
+    'bg-white dark:bg-[#19191B]/90 border border-slate-200 dark:border-white/10 shadow-sm dark:shadow-none',
   status:
-    'bg-gradient-to-br from-white to-slate-50 dark:from-[#1A2552]/90 dark:to-[#0F1736]/95 border border-slate-200 dark:border-[#00E5FF]/20',
+    'bg-gradient-to-br from-white to-slate-50 dark:from-[#232325]/90 dark:to-[#111112]/95 border border-slate-200 dark:border-[#C8B184]/20',
   feature:
-    'bg-gradient-to-br from-white via-slate-50 to-indigo-50/40 dark:from-[#16204A] dark:via-[#11193A] dark:to-[#1B1645] border border-slate-200 dark:border-[#8B5CF6]/25',
+    'bg-gradient-to-br from-white via-slate-50 to-indigo-50/40 dark:from-[#16204A] dark:via-[#11193A] dark:to-[#1B1645] border border-slate-200 dark:border-[#B69B66]/25',
   metric:
-    'bg-white dark:bg-gradient-to-b dark:from-[#162049] dark:to-[#0F1736] border border-slate-200 dark:border-white/10',
+    'bg-white dark:bg-gradient-to-b dark:from-[#162049] dark:to-[#111112] border border-slate-200 dark:border-white/10',
   glass:
-    'bg-white/80 dark:bg-[#0F1736]/75 backdrop-blur-xl border border-slate-200/80 dark:border-white/15',
+    'bg-white/80 dark:bg-[#111112]/75 backdrop-blur-xl border border-slate-200/80 dark:border-white/15',
 };
 
 const glowClasses = {
   none: '',
-  cyan: 'hover:border-[#00E5FF]/50 hover:shadow-[0_0_28px_rgba(0,229,255,0.14)]',
-  violet: 'hover:border-[#8B5CF6]/50 hover:shadow-[0_0_28px_rgba(139,92,246,0.18)]',
+  cyan: 'hover:border-[#C8B184]/50 hover:shadow-[0_0_28px_rgba(200, 177, 132,0.14)]',
+  violet: 'hover:border-[#B69B66]/50 hover:shadow-[0_0_28px_rgba(182, 155, 102,0.18)]',
 };
 
 const paddingClasses = {
@@ -69,8 +69,8 @@ export interface MetricCardProps {
 }
 
 const accentIconMap = {
-  cyan: 'bg-[#00E5FF]/15 text-[#00A8C6] dark:text-[#00E5FF] border-[#00E5FF]/30',
-  violet: 'bg-[#8B5CF6]/15 text-[#7C3AED] dark:text-[#A78BFA] border-[#8B5CF6]/30',
+  cyan: 'bg-[#C8B184]/15 text-[#00A8C6] dark:text-[#C8B184] border-[#C8B184]/30',
+  violet: 'bg-[#B69B66]/15 text-[#816934] dark:text-[#C8B184] border-[#B69B66]/30',
   emerald: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
   amber: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
 };
@@ -142,7 +142,7 @@ export const StatusCard: React.FC<StatusCardProps> = ({
     <div className="flex items-start justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
         {icon && (
-          <div className="h-10 w-10 rounded-xl bg-[#00E5FF]/10 border border-[#00E5FF]/25 flex items-center justify-center text-[#00A8C6] dark:text-[#00E5FF] shrink-0">
+          <div className="h-10 w-10 rounded-xl bg-[#C8B184]/10 border border-[#C8B184]/25 flex items-center justify-center text-[#00A8C6] dark:text-[#C8B184] shrink-0">
             {icon}
           </div>
         )}
@@ -196,7 +196,7 @@ export const FeatureCard: React.FC<FeatureCardProps> = ({
   >
     <div className="flex items-start justify-between gap-3">
       {icon && (
-        <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#00E5FF]/20 to-[#8B5CF6]/20 border border-[#8B5CF6]/30 flex items-center justify-center text-[#00A8C6] dark:text-[#00E5FF]">
+        <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#C8B184]/20 to-[#B69B66]/20 border border-[#B69B66]/30 flex items-center justify-center text-[#00A8C6] dark:text-[#C8B184]">
           {icon}
         </div>
       )}
@@ -207,7 +207,7 @@ export const FeatureCard: React.FC<FeatureCardProps> = ({
       )}
     </div>
     <h3 className="mt-4 text-base font-semibold text-slate-900 dark:text-white">{title}</h3>
-    <p className="mt-1.5 text-sm text-slate-600 dark:text-[#E2E6F0]/80 leading-relaxed">
+    <p className="mt-1.5 text-sm text-slate-600 dark:text-[#F4F1EA]/80 leading-relaxed">
       {description}
     </p>
     {children && <div className="mt-4">{children}</div>}

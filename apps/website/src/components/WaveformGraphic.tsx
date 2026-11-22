@@ -27,10 +27,10 @@ export function WaveformGraphic({
         const ratio = idx / (BAR_HEIGHTS.length - 1);
         const bg =
           ratio < 0.45
-            ? 'from-[#00E5FF] to-[#38BDF8]'
+            ? 'from-[#C8B184] to-[#38BDF8]'
             : ratio < 0.75
-              ? 'from-[#38BDF8] to-[#8B5CF6]'
-              : 'from-[#8B5CF6] to-[#A78BFA]';
+              ? 'from-[#38BDF8] to-[#B69B66]'
+              : 'from-[#B69B66] to-[#C8B184]';
 
         const activeScale =
           state === 'Idle'

@@ -67,14 +67,14 @@ export const Settings: React.FC = () => {
             onClick={() => setTheme('dark')}
             className={`flex items-center gap-3 p-4 rounded-xl border text-left cursor-pointer ${
               theme === 'dark'
-                ? 'bg-[#00E5FF]/15 border-[#00E5FF] text-white'
-                : 'bg-slate-100 dark:bg-[#0B1026] border-slate-200 dark:border-white/10'
+                ? 'bg-[#C8B184]/15 border-[#C8B184] text-white'
+                : 'bg-slate-100 dark:bg-[#09090A] border-slate-200 dark:border-white/10'
             }`}
           >
-            <Moon className="h-5 w-5 text-[#00E5FF]" />
+            <Moon className="h-5 w-5 text-[#C8B184]" />
             <div>
               <p className="text-sm font-semibold">Midnight Navy (Default)</p>
-              <p className="text-xs text-slate-400">#0B1026 dark studio aesthetic</p>
+              <p className="text-xs text-slate-400">#09090A dark studio aesthetic</p>
             </div>
           </button>
           <button
@@ -82,8 +82,8 @@ export const Settings: React.FC = () => {
             onClick={() => setTheme('light')}
             className={`flex items-center gap-3 p-4 rounded-xl border text-left cursor-pointer ${
               theme === 'light'
-                ? 'bg-[#00E5FF]/15 border-[#00E5FF] text-slate-900'
-                : 'bg-slate-100 dark:bg-[#0B1026] border-slate-200 dark:border-white/10'
+                ? 'bg-[#C8B184]/15 border-[#C8B184] text-slate-900'
+                : 'bg-slate-100 dark:bg-[#09090A] border-slate-200 dark:border-white/10'
             }`}
           >
             <Sun className="h-5 w-5 text-amber-500" />
@@ -140,7 +140,7 @@ export const Settings: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Card variant="status">
           <div className="flex items-center gap-2 mb-2">
-            <Database className="h-4 w-4 text-[#8B5CF6]" />
+            <Database className="h-4 w-4 text-[#B69B66]" />
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
               Encrypted Backup & Restore
             </h3>
@@ -161,7 +161,7 @@ export const Settings: React.FC = () => {
 
         <Card variant="status">
           <div className="flex items-center gap-2 mb-2">
-            <Info className="h-4 w-4 text-[#00E5FF]" />
+            <Info className="h-4 w-4 text-[#C8B184]" />
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
               About Javo Agents
             </h3>

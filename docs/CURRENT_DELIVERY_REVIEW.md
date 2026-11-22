@@ -10,6 +10,7 @@ in [draft PR #5](https://github.com/NavigatorJagdish/javo-agents/pull/5).
 
 | Area | Verified behavior | Important limit |
 | --- | --- | --- |
+| Website and software workspace | Original near-black/ivory/gold workspace, shared responsive light/dark styling, real tab-memory editor handoff and labelled public draft preview | Local builds/browser checks pass; current revision's CI/package verification must be checked. Deeper historic pages still need factual review; no deployment or AI capability is implied by the redesign |
 | Windows foundation | Bundled runtime, authenticated controls, tray/lifecycle behavior, unsigned package builds and isolated NSIS install/uninstall/reinstall at successful checkpoints | Signing, consumer clean-PC acceptance, portable wrapper and complete migration/rollback remain open; each revision needs its own checks |
 | Runtime controls | Saved pause/emergency state, bounded worker admission, cancellation and restart handling | Supported local operations only; not every specialist or external action |
 | Content | Folder import, exact preview approval, explicitly armed timers, duplicate-protected saved simulation receipts | No verified live social publication |
@@ -38,7 +39,10 @@ later specialist admission-race protection passed all five checks at4715b53,
 including frozen specialist/workflow/voice and installer acceptance. A fresh
 Electron45/build-tool/PostCSS security upgrade has since passed local audits,
 20desktop lifecycle checks, actual development startup and both web builds;
-its new frozen installer/CI results must be checked independently.
+that security upgrade subsequently passed all six checks at ac051ae, including
+the frozen installer and real speech. The later workspace redesign has separate
+local build/browser evidence; its current-source CI results are recorded after
+completion, not inferred from ac051ae.
 
 | Priority | Work remaining | Acceptance evidence needed |
 | --- | --- | --- |

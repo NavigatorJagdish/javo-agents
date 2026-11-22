@@ -6,6 +6,7 @@ on:
       - "services/local-runtime/**"
       - "apps/windows/**"
       - "apps/dashboard/**"
+      - "packages/design-system/**"
       - "scripts/**"
       - ".github/workflows/ci-windows-runtime.yml"
   workflow_dispatch:
@@ -110,6 +111,11 @@ jobs:
         run: |
           $env:JAVO_RUNTIME_EXE = (Resolve-Path "apps/windows/build/runtime/javo-runtime/javo-runtime.exe").Path
           python scripts/verify-dashboard.py --scenario creator
+      - name: Verify workspace drafts and responsive themes against the frozen backend
+        shell: pwsh
+        run: |
+          $env:JAVO_RUNTIME_EXE = (Resolve-Path "apps/windows/build/runtime/javo-runtime/javo-runtime.exe").Path
+          python scripts/verify-dashboard.py --scenario workspace
       - name: Verify real packaged neural speech with optional external models
         shell: pwsh
         run: |

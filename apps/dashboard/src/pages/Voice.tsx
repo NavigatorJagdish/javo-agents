@@ -4,6 +4,7 @@ import { SpeechStudio } from '../components/SpeechStudio';
 import { Card, Badge, Button } from '@javo/design-system';
 import { ApiError, apiRequest } from '../api/client';
 import { useQueryClient } from '@tanstack/react-query';
+import {useWorkspaceDraft} from '../components/workspaceDraft';
 
 interface Turn { role: 'user' | 'assistant'; text: string; source?: string }
 interface Reply {
@@ -13,7 +14,8 @@ interface Reply {
 
 export const Voice: React.FC = () => {
   const queries = useQueryClient();
-  const [input, setInput] = useState('');
+  const workspaceDraft=useWorkspaceDraft(['chat','voice']);
+  const [input, setInput] = useState(workspaceDraft?.mode==='chat'?workspaceDraft.text:'');
   const [history, setHistory] = useState<Turn[]>([]);
   const [provider, setProvider] = useState('ollama');
   const [language, setLanguage] = useState('hinglish');
@@ -87,7 +89,7 @@ export const Voice: React.FC = () => {
       </div>
       {provider !== 'ollama' && <p className="mt-3 text-sm text-amber-600 dark:text-amber-300">Sending a message sends its conversation context to the selected configured cloud provider. Zero-cost budgets block cloud generation. Choose Ollama for local conversation.</p>}
     </Card>
-    <SpeechStudio onTranscript={setInput}/>
+    <SpeechStudio onTranscript={setInput} initialText={workspaceDraft?.mode==='voice'?workspaceDraft.text:undefined}/>
     <Card variant="default">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <h2 className="font-semibold">Conversation</h2>

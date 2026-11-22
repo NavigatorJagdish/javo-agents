@@ -55,7 +55,7 @@ export default function LicensePage() {
           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
             Third-Party Local Model &amp; Runtime Licenses
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#E2E6F0]/85">
+          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#F4F1EA]/85">
             Local models pulled through Ollama (such as Llama, Qwen, or Mistral variants), whisper.cpp models, and Piper TTS voices are governed by their respective upstream licenses. Compliance Agent (Agent 29) and <code className="font-mono">models/manifests/ollama-8gb-profiles.json</code> surface license audit notes inside the setup flow.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">

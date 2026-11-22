@@ -43,8 +43,8 @@ export const WaveformVisualizer: React.FC<WaveformVisualizerProps> = ({
             active ? 'animate-pulse' : 'opacity-45'
           } ${
             isViolet
-              ? 'bg-gradient-to-t from-[#8B5CF6] to-[#C084FC] shadow-[0_0_10px_rgba(139,92,246,0.45)]'
-              : 'bg-gradient-to-t from-[#0EA5E9] to-[#00E5FF] shadow-[0_0_10px_rgba(0,229,255,0.45)]'
+              ? 'bg-gradient-to-t from-[#B69B66] to-[#C084FC] shadow-[0_0_10px_rgba(182, 155, 102,0.45)]'
+              : 'bg-gradient-to-t from-[#0EA5E9] to-[#C8B184] shadow-[0_0_10px_rgba(200, 177, 132,0.45)]'
           }`}
           style={{
             height: `${Math.round(ratio * 100)}%`,

@@ -24,7 +24,7 @@ export default function RoadmapPage() {
         {ROADMAP_STAGES.map((stage) => (
           <div key={stage.phase} className="glass-card p-6 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#007B8F] dark:text-[#00E5FF]">
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#816934] dark:text-[#C8B184]">
                 <Compass className="h-4 w-4" />
                 {stage.horizon}
               </span>
@@ -32,7 +32,7 @@ export default function RoadmapPage() {
                 className={`rounded-full px-3 py-0.5 text-xs font-semibold ${
                   stage.status === 'In Progress (Current)'
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-[#8B5CF6]/15 text-[#6D28D9] dark:text-[#A78BFA]'
+                    : 'bg-[#B69B66]/15 text-[#6D28D9] dark:text-[#C8B184]'
                 }`}
               >
                 {stage.status}
@@ -42,7 +42,7 @@ export default function RoadmapPage() {
             <h2 className="mt-2 font-display text-xl font-bold text-slate-900 dark:text-white">
               {stage.phase}
             </h2>
-            <p className="mt-2 text-sm text-slate-600 dark:text-[#E2E6F0]/85">
+            <p className="mt-2 text-sm text-slate-600 dark:text-[#F4F1EA]/85">
               {stage.description}
             </p>
 
@@ -50,9 +50,9 @@ export default function RoadmapPage() {
               {stage.items.map((item) => (
                 <li
                   key={item}
-                  className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-white/10 dark:bg-[#0B1026]/80 dark:text-[#E2E6F0]/90"
+                  className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-white/10 dark:bg-[#09090A]/80 dark:text-[#F4F1EA]/90"
                 >
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C8B184]" />
                   <span>{item}</span>
                 </li>
               ))}

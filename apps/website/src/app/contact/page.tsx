@@ -60,13 +60,13 @@ export default function ContactPage() {
           {channels.map((ch) => (
             <div key={ch.title} className="glass-card flex flex-col justify-between p-6">
               <div>
-                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#00E5FF]/15 text-[#008BA3] dark:text-[#00E5FF]">
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#C8B184]/15 text-[#816934] dark:text-[#C8B184]">
                   <ch.icon className="h-5 w-5" />
                 </div>
                 <h2 className="mt-4 font-display text-xl font-bold text-slate-900 dark:text-white">
                   {ch.title}
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#E2E6F0]/80">
+                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#F4F1EA]/80">
                   {ch.desc}
                 </p>
               </div>

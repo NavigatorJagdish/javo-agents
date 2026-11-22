@@ -41,8 +41,8 @@ export const AuthLayout: React.FC = () => {
   const pct = Math.round(((currentIdx + 1) / SETUP_STEPS.length) * 100);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F7FB] dark:bg-[#0B1026] text-slate-900 dark:text-[#E2E6F0]">
-      <header className="h-16 px-6 flex items-center justify-between border-b border-slate-200 dark:border-white/10 bg-white/80 dark:bg-[#090E22]/80 backdrop-blur-xl">
+    <div className="min-h-screen flex flex-col bg-[#F7F5EF] dark:bg-[#09090A] text-slate-900 dark:text-[#F4F1EA]">
+      <header className="h-16 px-6 flex items-center justify-between border-b border-slate-200 dark:border-white/10 bg-white/80 dark:bg-[#0B0B0C]/80 backdrop-blur-xl">
         <Logo size={34} showText subtitle="Onboarding Wizard" />
         <div className="flex items-center gap-3">
           <Button
@@ -57,7 +57,7 @@ export const AuthLayout: React.FC = () => {
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="p-2 rounded-xl bg-slate-100 dark:bg-[#131C40] border border-slate-200 dark:border-white/10 cursor-pointer"
+            className="p-2 rounded-xl bg-slate-100 dark:bg-[#19191B] border border-slate-200 dark:border-white/10 cursor-pointer"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-indigo-600" />}
           </button>
@@ -65,17 +65,17 @@ export const AuthLayout: React.FC = () => {
       </header>
 
       {/* Progress Track */}
-      <div className="border-b border-slate-200 dark:border-white/10 bg-white/50 dark:bg-[#0F1736]/60 px-6 py-3">
+      <div className="border-b border-slate-200 dark:border-white/10 bg-white/50 dark:bg-[#111112]/60 px-6 py-3">
         <div className="max-w-4xl mx-auto">
           <div className="flex items-center justify-between text-xs mb-2">
-            <span className="font-semibold text-[#008CA8] dark:text-[#00E5FF]">
+            <span className="font-semibold text-[#816934] dark:text-[#C8B184]">
               Step {currentIdx + 1} of {SETUP_STEPS.length}: {SETUP_STEPS[currentIdx]?.label}
             </span>
             <span className="text-slate-500 dark:text-slate-400">Guide position: {pct}%</span>
           </div>
           <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6] transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#C8B184] to-[#B69B66] transition-all duration-300"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -87,7 +87,7 @@ export const AuthLayout: React.FC = () => {
                 onClick={() => navigate(step.path)}
                 className={`text-[11px] font-medium px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
                   i === currentIdx
-                    ? 'bg-[#00E5FF]/15 text-[#008CA8] dark:text-[#00E5FF]'
+                    ? 'bg-[#C8B184]/15 text-[#816934] dark:text-[#C8B184]'
                     : i < currentIdx
                       ? 'text-emerald-600 dark:text-emerald-400 hover:bg-white/5'
                       : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'

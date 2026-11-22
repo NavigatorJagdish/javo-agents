@@ -12,7 +12,7 @@ import { useCreateGoalMutation, useGoalsQuery } from '../api/hooks';
 import { useAppStore } from '../store/useAppStore';
 
 const inputClass =
-  'w-full rounded-xl border border-slate-300 dark:border-white/20 bg-white dark:bg-[#0B1026] px-3 py-2 text-sm';
+  'w-full rounded-xl border border-slate-300 dark:border-white/20 bg-white dark:bg-[#09090A] px-3 py-2 text-sm';
 const istEndOfDay = (value: string) =>
   value ? `${value}T23:59:59+05:30` : null;
 const istDate = (value: string | null) =>

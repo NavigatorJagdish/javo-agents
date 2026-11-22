@@ -72,7 +72,7 @@ export const Skills: React.FC = () => {
           <Card key={skill.id} variant="status" glow={skill.tier === 'sandbox' ? 'violet' : 'cyan'}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-[#8B5CF6]/15 border border-[#8B5CF6]/30 flex items-center justify-center text-[#A78BFA]">
+                <div className="h-10 w-10 rounded-xl bg-[#B69B66]/15 border border-[#B69B66]/30 flex items-center justify-center text-[#C8B184]">
                   {skill.tier === 'sandbox' ? <Terminal className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
                 </div>
                 <div>

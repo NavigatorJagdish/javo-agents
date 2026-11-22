@@ -114,7 +114,7 @@ export const Automation: React.FC = () => {
           <Card key={rule.id} variant="status" glow={rule.enabled ? 'cyan' : 'none'}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-[#00E5FF]/15 border border-[#00E5FF]/30 flex items-center justify-center text-[#00E5FF]">
+                <div className="h-10 w-10 rounded-xl bg-[#C8B184]/15 border border-[#C8B184]/30 flex items-center justify-center text-[#C8B184]">
                   <Zap className="h-5 w-5" />
                 </div>
                 <div>
@@ -146,17 +146,17 @@ export const Automation: React.FC = () => {
             </div>
 
             <div className="mt-4 space-y-2 text-xs">
-              <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-[#0B1026]/80 border border-slate-200 dark:border-white/10 flex items-center gap-2">
-                <Clock className="h-3.5 w-3.5 text-[#00E5FF] shrink-0" />
+              <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-[#09090A]/80 border border-slate-200 dark:border-white/10 flex items-center gap-2">
+                <Clock className="h-3.5 w-3.5 text-[#C8B184] shrink-0" />
                 <span className="text-slate-400">WHEN:</span>
                 <span className="font-mono text-slate-800 dark:text-white truncate">{rule.trigger}</span>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-[#0B1026]/80 border border-slate-200 dark:border-white/10 flex items-center gap-2">
-                <FolderOpen className="h-3.5 w-3.5 text-[#8B5CF6] shrink-0" />
+              <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-[#09090A]/80 border border-slate-200 dark:border-white/10 flex items-center gap-2">
+                <FolderOpen className="h-3.5 w-3.5 text-[#B69B66] shrink-0" />
                 <span className="text-slate-400">IF:</span>
                 <span className="font-mono text-slate-800 dark:text-white truncate">{rule.condition}</span>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-[#0B1026]/80 border border-slate-200 dark:border-white/10 flex items-center gap-2">
+              <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-[#09090A]/80 border border-slate-200 dark:border-white/10 flex items-center gap-2">
                 <MessageSquare className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                 <span className="text-slate-400">THEN:</span>
                 <span className="font-medium text-slate-800 dark:text-white truncate">{rule.action}</span>
@@ -175,7 +175,7 @@ export const Automation: React.FC = () => {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Auto-Publish Approved Shorts"
-              className="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#0B1026] border border-slate-200 dark:border-white/15 text-sm"
+              className="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#09090A] border border-slate-200 dark:border-white/15 text-sm"
             />
           </div>
           <div>
@@ -183,7 +183,7 @@ export const Automation: React.FC = () => {
             <input
               value={trigger}
               onChange={(e) => setTrigger(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#0B1026] border border-slate-200 dark:border-white/15 text-sm font-mono"
+              className="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#09090A] border border-slate-200 dark:border-white/15 text-sm font-mono"
             />
           </div>
           <div>
@@ -191,7 +191,7 @@ export const Automation: React.FC = () => {
             <input
               value={condition}
               onChange={(e) => setCondition(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#0B1026] border border-slate-200 dark:border-white/15 text-sm font-mono"
+              className="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#09090A] border border-slate-200 dark:border-white/15 text-sm font-mono"
             />
           </div>
           <div>
@@ -199,7 +199,7 @@ export const Automation: React.FC = () => {
             <input
               value={action}
               onChange={(e) => setAction(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#0B1026] border border-slate-200 dark:border-white/15 text-sm"
+              className="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#09090A] border border-slate-200 dark:border-white/15 text-sm"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

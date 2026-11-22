@@ -32,8 +32,8 @@ export function IntegrationsMatrix() {
               onClick={() => setFilter(status)}
               className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
                 filter === status
-                  ? 'bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6] text-[#0B1026]'
-                  : 'border border-slate-300 bg-white text-slate-700 hover:border-[#00E5FF] dark:border-white/15 dark:bg-white/5 dark:text-[#E2E6F0]'
+                  ? 'bg-gradient-to-r from-[#C8B184] to-[#B69B66] text-[#09090A]'
+                  : 'border border-slate-300 bg-white text-slate-700 hover:border-[#C8B184] dark:border-white/15 dark:bg-white/5 dark:text-[#F4F1EA]'
               }`}
             >
               {status}
@@ -61,11 +61,11 @@ export function IntegrationsMatrix() {
                 <StatusBadge status={item.status} />
               </div>
 
-              <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-[#E2E6F0]/85">
+              <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-[#F4F1EA]/85">
                 {item.summary}
               </p>
 
-              <div className="mt-4 grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs dark:border-white/10 dark:bg-[#0B1026]/80 sm:grid-cols-2">
+              <div className="mt-4 grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs dark:border-white/10 dark:bg-[#09090A]/80 sm:grid-cols-2">
                 <div>
                   <span className="font-semibold text-slate-500 dark:text-[#94A3B8]">Auth:</span>{' '}
                   <span className="text-slate-800 dark:text-white">{item.authMethod}</span>
@@ -76,17 +76,17 @@ export function IntegrationsMatrix() {
                 </div>
               </div>
 
-              <ul className="mt-4 space-y-1.5 text-xs text-slate-600 dark:text-[#E2E6F0]/85">
+              <ul className="mt-4 space-y-1.5 text-xs text-slate-600 dark:text-[#F4F1EA]/85">
                 {item.capabilities.map((cap) => (
                   <li key={cap} className="flex items-start gap-2">
-                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C8B184]" />
                     <span>{cap}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-slate-600 dark:text-[#E2E6F0]/80">
+            <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-slate-600 dark:text-[#F4F1EA]/80">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
               <span>{item.limitations}</span>
             </div>

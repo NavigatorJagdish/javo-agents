@@ -65,7 +65,7 @@ export default function HowItWorksPage() {
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         {/* Visual Flow Diagram */}
         <div className="glass-card p-6 sm:p-8">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#007B8F] dark:text-[#00E5FF]">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#816934] dark:text-[#C8B184]">
             <Layers className="h-4 w-4" />
             Runtime Topology
           </div>
@@ -79,9 +79,9 @@ export default function HowItWorksPage() {
             ].map((node, i) => (
               <div
                 key={node.label}
-                className="relative rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-[#0B1026]/80"
+                className="relative rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-[#09090A]/80"
               >
-                <span className="font-mono text-[11px] font-bold text-[#007B8F] dark:text-[#00E5FF]">
+                <span className="font-mono text-[11px] font-bold text-[#816934] dark:text-[#C8B184]">
                   STAGE 0{i + 1}
                 </span>
                 <p className="mt-1 font-display text-sm font-bold text-slate-900 dark:text-white">
@@ -98,17 +98,17 @@ export default function HowItWorksPage() {
           {ARCHITECTURE_LAYERS.map((layer) => (
             <div key={layer.title} className="glass-card p-6">
               <div className="flex items-center gap-3">
-                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#00E5FF]/15 text-[#008BA3] dark:text-[#00E5FF]">
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#C8B184]/15 text-[#816934] dark:text-[#C8B184]">
                   <layer.icon className="h-5 w-5" />
                 </div>
                 <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
                   {layer.title}
                 </h2>
               </div>
-              <ul className="mt-4 space-y-2.5 text-sm text-slate-600 dark:text-[#E2E6F0]/85">
+              <ul className="mt-4 space-y-2.5 text-sm text-slate-600 dark:text-[#F4F1EA]/85">
                 {layer.items.map((item) => (
                   <li key={item} className="flex items-start gap-2.5">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8B5CF6]" />
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B69B66]" />
                     <span>{item}</span>
                   </li>
                 ))}

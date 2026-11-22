@@ -37,7 +37,7 @@ export const SetupStepCard: React.FC<SetupStepCardProps> = ({
     <Card variant="feature" glow="cyan" padding="lg">
       <div className="flex items-start gap-4 mb-6">
         {icon && (
-          <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#00E5FF]/20 to-[#8B5CF6]/20 border border-[#00E5FF]/35 flex items-center justify-center text-[#00E5FF] shrink-0">
+          <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#C8B184]/20 to-[#B69B66]/20 border border-[#C8B184]/35 flex items-center justify-center text-[#C8B184] shrink-0">
             {icon}
           </div>
         )}

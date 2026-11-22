@@ -23,11 +23,11 @@ function encodeWave(chunks: Float32Array[], rate: number) {
   return new Blob([data], {type: 'audio/wav'});
 }
 
-export const SpeechStudio: React.FC<{onTranscript?: (text: string) => void}> = ({onTranscript}) => {
+export const SpeechStudio: React.FC<{onTranscript?: (text: string) => void; initialText?: string}> = ({onTranscript,initialText}) => {
   const queries = useQueryClient();
   const capabilities = useQuery({queryKey: ['voice-capabilities'], queryFn: () => apiRequest<Capabilities>('/api/voice/capabilities'), retry: false});
   const [configuration, setConfiguration] = useState<Configuration>({tts_model_dir: '', asr_model_dir: ''});
-  const [text, setText] = useState('Hello! Welcome to Javo. Let’s create something useful today.');
+  const [text, setText] = useState(initialText??'Hello! Welcome to Javo. Let’s create something useful today.');
   const [voice, setVoice] = useState('af_heart'); const [speed, setSpeed] = useState(1); const [effect, setEffect] = useState('natural');
   const [emotion,setEmotion]=useState('neutral');const [strength,setStrength]=useState(0.6);
   const [recognition, setRecognition] = useState('auto'); const [transcript, setTranscript] = useState('');

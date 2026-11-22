@@ -112,28 +112,28 @@ export default function FeaturesPage() {
           <div key={feat.id} id={feat.id} className="glass-card p-6 sm:p-8">
             <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
               <div className="lg:col-span-5">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#00E5FF]/35 bg-[#00E5FF]/10 px-3 py-1 text-xs font-semibold text-[#007B8F] dark:text-[#00E5FF]">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#C8B184]/35 bg-[#C8B184]/10 px-3 py-1 text-xs font-semibold text-[#816934] dark:text-[#C8B184]">
                   <feat.icon className="h-3.5 w-3.5" />
                   <span>0{idx + 1} · {feat.badge}</span>
                 </div>
                 <h2 className="mt-3 font-display text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
                   {feat.title}
                 </h2>
-                <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-[#E2E6F0]/85">
+                <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-[#F4F1EA]/85">
                   {feat.summary}
                 </p>
               </div>
 
               <div className="lg:col-span-7">
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-white/10 dark:bg-[#0B1026]/80">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-white/10 dark:bg-[#09090A]/80">
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                    <Sliders className="h-3.5 w-3.5 text-[#00E5FF]" />
+                    <Sliders className="h-3.5 w-3.5 text-[#C8B184]" />
                     How It Works Under the Hood
                   </div>
-                  <ul className="mt-3 space-y-2.5 text-sm text-slate-700 dark:text-[#E2E6F0]/90">
+                  <ul className="mt-3 space-y-2.5 text-sm text-slate-700 dark:text-[#F4F1EA]/90">
                     {feat.points.map((point) => (
                       <li key={point} className="flex items-start gap-2.5">
-                        <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6]" />
+                        <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-gradient-to-r from-[#C8B184] to-[#B69B66]" />
                         <span>{point}</span>
                       </li>
                     ))}
@@ -144,12 +144,12 @@ export default function FeaturesPage() {
           </div>
         ))}
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#00E5FF]/30 bg-gradient-to-r from-[#00E5FF]/10 to-[#8B5CF6]/10 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#C8B184]/30 bg-gradient-to-r from-[#C8B184]/10 to-[#B69B66]/10 p-6">
           <div>
             <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white">
               Want to inspect the 29 agents powering these systems?
             </h3>
-            <p className="mt-1 text-sm text-slate-600 dark:text-[#E2E6F0]/80">
+            <p className="mt-1 text-sm text-slate-600 dark:text-[#F4F1EA]/80">
               Browse every specialist&apos;s responsibilities, permission scopes, and memory tier.
             </p>
           </div>

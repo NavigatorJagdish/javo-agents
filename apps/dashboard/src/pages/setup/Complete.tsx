@@ -22,7 +22,7 @@ export const Complete: React.FC = () => {
       icon={<Rocket className="h-6 w-6" />}
       prevPath="/setup/diagnostics"
     >
-      <div className="p-6 rounded-2xl bg-gradient-to-br from-[#00E5FF]/15 to-[#8B5CF6]/15 border border-[#00E5FF]/30 text-center space-y-4">
+      <div className="p-6 rounded-2xl bg-gradient-to-br from-[#C8B184]/15 to-[#B69B66]/15 border border-[#C8B184]/30 text-center space-y-4">
         <Info className="h-12 w-12 text-cyan-400 mx-auto" />
         <div className="flex justify-center gap-2">
           <Badge status="warning">Unfinished build</Badge>

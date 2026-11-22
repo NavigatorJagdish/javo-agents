@@ -60,7 +60,7 @@ export function VoiceModeDemo() {
     <div className="glass-card overflow-hidden p-6 sm:p-8">
       <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 dark:border-white/10 md:flex-row md:items-center">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#00E5FF]/40 bg-[#00E5FF]/10 px-3 py-1 text-xs font-semibold text-[#007B8F] dark:text-[#00E5FF]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C8B184]/40 bg-[#C8B184]/10 px-3 py-1 text-xs font-semibold text-[#816934] dark:text-[#C8B184]">
             <Mic className="h-3.5 w-3.5" />
             Simulated Voice Mode Preview (whisper.cpp + Piper TTS)
           </span>
@@ -77,7 +77,7 @@ export function VoiceModeDemo() {
               onClick={() => setWaveState(st)}
               className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                 waveState === st
-                  ? 'bg-[#00E5FF]/20 text-[#007B8F] ring-1 ring-[#00E5FF]/50 dark:text-[#00E5FF]'
+                  ? 'bg-[#C8B184]/20 text-[#816934] ring-1 ring-[#C8B184]/50 dark:text-[#C8B184]'
                   : 'bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-white/5 dark:text-[#94A3B8] dark:hover:text-white'
               }`}
             >
@@ -90,7 +90,7 @@ export function VoiceModeDemo() {
       <div className="mt-6 grid gap-6 lg:grid-cols-12 lg:items-center">
         <div className="lg:col-span-5">
           <div className="rounded-2xl border border-slate-200 bg-slate-950 p-6 text-center dark:border-white/10 dark:bg-[#080C1D]">
-            <p className="text-xs font-semibold uppercase tracking-widest text-[#00E5FF]">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#C8B184]">
               Wake Word: &ldquo;Javo&rdquo; · State: {waveState}
             </p>
             <div className="my-5">
@@ -110,8 +110,8 @@ export function VoiceModeDemo() {
                 onClick={() => handleSelectSample(idx)}
                 className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
                   selectedSample === idx
-                    ? 'bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6] text-[#0B1026]'
-                    : 'border border-slate-300 bg-white text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-[#E2E6F0]'
+                    ? 'bg-gradient-to-r from-[#C8B184] to-[#B69B66] text-[#09090A]'
+                    : 'border border-slate-300 bg-white text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-[#F4F1EA]'
                 }`}
               >
                 {item.language} Example
@@ -121,7 +121,7 @@ export function VoiceModeDemo() {
         </div>
 
         <div className="space-y-4 lg:col-span-7">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-[#0B1026]/80">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-[#09090A]/80">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
               1. Local whisper.cpp Transcript ({sample.language})
             </p>
@@ -130,24 +130,24 @@ export function VoiceModeDemo() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#8B5CF6]/30 bg-[#8B5CF6]/5 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#6D28D9] dark:text-[#A78BFA]">
+          <div className="rounded-2xl border border-[#B69B66]/30 bg-[#B69B66]/5 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#6D28D9] dark:text-[#C8B184]">
               2. Intent &amp; Agent Routing
             </p>
-            <p className="mt-1.5 font-mono text-xs text-slate-800 dark:text-[#00E5FF]">
+            <p className="mt-1.5 font-mono text-xs text-slate-800 dark:text-[#C8B184]">
               {sample.intent}
             </p>
-            <p className="mt-1 text-xs text-slate-600 dark:text-[#E2E6F0]/80">
+            <p className="mt-1 text-xs text-slate-600 dark:text-[#F4F1EA]/80">
               Pipeline: {sample.agentRoute}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#00E5FF]/30 bg-[#00E5FF]/5 p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#007B8F] dark:text-[#00E5FF]">
+          <div className="rounded-2xl border border-[#C8B184]/30 bg-[#C8B184]/5 p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#816934] dark:text-[#C8B184]">
               <Volume2 className="h-3.5 w-3.5" />
               3. Piper TTS Local Reply
             </div>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-800 dark:text-[#E2E6F0]">
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-800 dark:text-[#F4F1EA]">
               {sample.response}
             </p>
           </div>

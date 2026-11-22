@@ -14,13 +14,13 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    'bg-gradient-to-r from-[#00E5FF] via-[#0EA5E9] to-[#38BDF8] text-[#0B1026] font-semibold shadow-[0_0_20px_rgba(0,229,255,0.28)] hover:shadow-[0_0_28px_rgba(0,229,255,0.45)] hover:brightness-105 active:scale-[0.98]',
+    'bg-[#F4F1EA] border border-[#C8B184]/30 text-[#0B0B0C] font-semibold hover:bg-white active:scale-[0.98]',
   violet:
-    'bg-gradient-to-r from-[#8B5CF6] to-[#6366F1] text-white font-semibold shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_26px_rgba(139,92,246,0.45)] hover:brightness-110 active:scale-[0.98]',
+    'bg-[#B69B66] text-[#0B0B0C] font-semibold hover:brightness-110 active:scale-[0.98]',
   secondary:
-    'border border-[#00E5FF]/40 bg-[#00E5FF]/5 text-[#00A8C6] dark:text-[#00E5FF] hover:bg-[#00E5FF]/15 hover:border-[#00E5FF]/70 active:scale-[0.98]',
+    'border border-[#C8B184]/40 bg-[#C8B184]/5 text-[#816934] dark:text-[#C8B184] hover:bg-[#C8B184]/15 hover:border-[#C8B184]/70 active:scale-[0.98]',
   ghost:
-    'bg-transparent text-slate-700 dark:text-[#E2E6F0] hover:bg-slate-200/70 dark:hover:bg-white/10 active:scale-[0.98]',
+    'bg-transparent text-slate-700 dark:text-[#F4F1EA] hover:bg-slate-200/70 dark:hover:bg-white/10 active:scale-[0.98]',
   danger:
     'bg-red-500/15 border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/25 hover:border-red-500/70 active:scale-[0.98]',
 };
@@ -53,7 +53,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         disabled={disabled || isLoading}
-        className={`inline-flex items-center justify-center font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#0B1026] disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${variantClasses[variant]} ${sizeClasses[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
+        className={`inline-flex items-center justify-center font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C8B184] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#09090A] disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${variantClasses[variant]} ${sizeClasses[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
         {...props}
       >
         {isLoading ? (

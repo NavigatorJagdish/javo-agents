@@ -3,6 +3,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {Button, Card, Modal} from '@javo/design-system';
 import {apiMediaRequest, apiRequest} from '../api/client';
 import {errorText} from '../components/SpeechStudio';
+import {useWorkspaceDraft} from '../components/workspaceDraft';
 
 interface Configuration {enabled: boolean; base_url: string; image_checkpoint: string; video_unet: string; video_clip: string; video_vae: string; fingerprint: string}
 interface Job {id: string; kind: string; status: string; message: string; model: string; artifact_ready: boolean; created_at: string; request: {prompt: string; seed: number}}
@@ -10,7 +11,8 @@ interface Trends {fetched_at: string; source: string; scope: string; items: {tit
 const inputClass = 'w-full p-2 rounded border bg-white dark:bg-slate-900 border-slate-300 dark:border-white/20';
 export const Studio: React.FC = () => {
   const cache=useQueryClient();
-  const [kind,setKind]=useState<'image'|'video'>('image'); const [prompt,setPrompt]=useState(''); const [negative,setNegative]=useState(''); const [seed,setSeed]=useState(0);
+  const workspaceDraft=useWorkspaceDraft(['image','video']);
+  const [kind,setKind]=useState<'image'|'video'>(workspaceDraft?.mode==='video'?'video':'image'); const [prompt,setPrompt]=useState(workspaceDraft?.text??''); const [negative,setNegative]=useState(''); const [seed,setSeed]=useState(0);
   const [country,setCountry]=useState('IN'); const [notice,setNotice]=useState(''); const [busy,setBusy]=useState(false);
   const [draft,setDraft]=useState<Configuration | null>(null); const [review,setReview]=useState<{kind:'image'|'video'; prompt:string; negative_prompt:string; seed:number; configuration_fingerprint:string; request_key:string} | null>(null);
   const [abandon,setAbandon]=useState<Job|null>(null);

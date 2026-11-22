@@ -132,7 +132,7 @@ export const AITeam: React.FC = () => {
         <span className="text-sm">Filter AI agents</span>
         <input
           aria-label="Filter AI agents"
-          className="block w-full rounded-xl border border-slate-300 dark:border-white/20 bg-white dark:bg-[#131C40] p-3 mt-1"
+          className="block w-full rounded-xl border border-slate-300 dark:border-white/20 bg-white dark:bg-[#19191B] p-3 mt-1"
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}

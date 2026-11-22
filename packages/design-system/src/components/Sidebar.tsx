@@ -36,7 +36,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     path === '/' ? activePath === '/' : activePath === path || activePath.startsWith(`${path}/`);
 
   const navContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-[#090E22] border-r border-slate-200 dark:border-white/10">
+    <div className="flex flex-col h-full bg-white dark:bg-[#0B0B0C] border-r border-slate-200 dark:border-white/10">
       {/* Header */}
       <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200 dark:border-white/10 shrink-0">
         <button
@@ -44,7 +44,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={() => onNavigate('/')}
           className="flex items-center gap-2.5 focus:outline-none cursor-pointer"
         >
-          <Logo size={34} showText={!collapsed} subtitle="Autonomous Studio" />
+          <Logo size={34} showText={!collapsed} subtitle="Local workspace" />
         </button>
         {onToggleCollapse && (
           <button
@@ -74,17 +74,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               title={collapsed ? item.label : undefined}
               className={`group w-full flex items-center ${
                 collapsed ? 'justify-center px-2' : 'justify-between px-3'
-              } py-2.5 rounded-xl text-sm font-medium transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] cursor-pointer ${
+              } py-2.5 rounded-xl text-sm font-medium transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C8B184] cursor-pointer ${
                 active
-                  ? 'bg-gradient-to-r from-[#00E5FF]/18 via-[#00E5FF]/10 to-[#8B5CF6]/10 text-[#008CA8] dark:text-[#00E5FF] border border-[#00E5FF]/35 shadow-[0_0_16px_rgba(0,229,255,0.12)]'
-                  : 'text-slate-600 dark:text-[#E2E6F0]/75 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white border border-transparent'
+                  ? 'bg-slate-100 dark:bg-[#232325] text-[#816934] dark:text-[#F4F1EA] border border-slate-200 dark:border-white/10'
+                  : 'text-slate-600 dark:text-[#F4F1EA]/75 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white border border-transparent'
               }`}
             >
               <span className="flex items-center gap-3 min-w-0">
                 <span
                   className={`shrink-0 transition-colors ${
                     active
-                      ? 'text-[#0099B8] dark:text-[#00E5FF]'
+                      ? 'text-[#816934] dark:text-[#C8B184]'
                       : 'text-slate-400 dark:text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white'
                   }`}
                 >
@@ -96,8 +96,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span
                   className={`ml-2 px-2 py-0.5 text-[11px] font-semibold rounded-full ${
                     active
-                      ? 'bg-[#00E5FF]/20 text-[#0099B8] dark:text-[#00E5FF]'
-                      : 'bg-[#8B5CF6]/15 text-[#7C3AED] dark:text-[#A78BFA]'
+                      ? 'bg-[#C8B184]/20 text-[#816934] dark:text-[#C8B184]'
+                      : 'bg-[#B69B66]/15 text-[#816934] dark:text-[#C8B184]'
                   }`}
                 >
                   {item.badge}
@@ -120,7 +120,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Desktop sidebar */}
       <aside
         className={`hidden lg:block shrink-0 transition-all duration-200 ${
-          collapsed ? 'w-[76px]' : 'w-[260px]'
+          collapsed ? 'w-[76px]' : 'w-[232px]'
         }`}
       >
         <div className="sticky top-0 h-screen">{navContent}</div>
