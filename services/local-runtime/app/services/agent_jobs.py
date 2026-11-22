@@ -21,7 +21,7 @@ from sqlalchemy.engine import make_url
 
 from app import database as db
 from app.config import get_settings
-from app.core.resource_manager import get_resource_manager
+from app.core.resource_manager import get_resource_manager, WorkAdmissionRefused
 from app.core.runtime_lease import RuntimeLease
 from app.models.agent import AgentDefinition, AgentExecution, AgentStatus, ExecutionStatus
 from app.models.security import AuditAction, AuditLog
@@ -407,10 +407,15 @@ class AgentJobWorker:
         execution_id, agent_id, key, payload = claim
         self._active_id = execution_id
         start = time.perf_counter()
+        invoked = False
+        async def admitted():
+            nonlocal invoked
+            invoked = True
+            return await self._invoke(key, payload)
         try:
             self._operation = asyncio.create_task(
                 get_resource_manager().submit_task(
-                    "agent-job-" + execution_id, lambda: self._invoke(key, payload)
+                    "agent-job-" + execution_id, admitted
                 )
             )
             result = await asyncio.wait_for(self._operation, timeout=30)
@@ -432,7 +437,14 @@ class AgentJobWorker:
             )
             if self._closing:
                 raise
-        except Exception:
+        except WorkAdmissionRefused:
+            if invoked:
+                await self._finish(execution_id, agent_id, ExecutionStatus.FAILED,
+                    error="An admitted operation failed; no automatic replay")
+            else:
+                await self._defer_unstarted(execution_id, agent_id)
+        except Exception as error:
+            logger.warning("Supported specialist failed (%s)", type(error).__name__)
             state = (
                 ExecutionStatus.CANCELLED
                 if get_resource_manager()._emergency_stopped
@@ -447,6 +459,33 @@ class AgentJobWorker:
         finally:
             self._operation = None
             self._active_id = None
+
+    async def _defer_unstarted(self, execution_id, agent_id):
+        """Release a claimed job only when its operation factory never began."""
+        async with db.async_session_factory() as session:
+            await session.execute(text("BEGIN IMMEDIATE"))
+            row = await session.get(AgentExecution, execution_id)
+            agent = await session.get(AgentDefinition, agent_id)
+            if row and row.status == ExecutionStatus.RUNNING:
+                task = await session.get(Task, row.task_id) if row.task_id else None
+                stopped = get_resource_manager()._emergency_stopped or not agent or not agent.is_enabled
+                expired = task and task.deadline and task.deadline.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
+                if stopped or (task and task.state == TaskState.CANCELLED):
+                    row.status, row.error = ExecutionStatus.CANCELLED, "Cancelled before specialist admission"
+                elif expired or (row.task_id and not task) or (task and task.state != TaskState.RUNNING):
+                    row.status, row.error = ExecutionStatus.FAILED, "Task deadline or state no longer permits execution"
+                else:
+                    row.status, row.error = ExecutionStatus.QUEUED, None
+                    row.started_at = None
+                row.completed_at = None if row.status == ExecutionStatus.QUEUED else datetime.now(timezone.utc)
+                if task and task.state == TaskState.RUNNING:
+                    task.state = {ExecutionStatus.QUEUED: TaskState.PENDING,
+                        ExecutionStatus.CANCELLED: TaskState.CANCELLED}.get(row.status, TaskState.FAILED)
+                    task.completed_at = None if task.state == TaskState.PENDING else datetime.now(timezone.utc)
+                    trail(task, "execution_"+row.status.value, {"execution_id": execution_id})
+            if agent:
+                agent.status = AgentStatus.IDLE if agent.is_enabled else AgentStatus.DISABLED
+            await session.commit()
 
     async def _run(self):
         while True:

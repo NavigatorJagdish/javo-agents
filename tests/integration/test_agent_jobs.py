@@ -315,3 +315,84 @@ def test_task_removal_cancels_and_detaches_saved_execution(owner_runtime):
         assert client.delete("/api/tasks/" + task["task_id"]).status_code == 204
         result = wait_result(client, "budget_guardian", execution_id, "cancelled")
         assert result["task_id"] is None and result["outputs"] is None
+
+
+@pytest.mark.parametrize('linked',[False,True])
+def test_uninvoked_specialist_admission_race_requeues_without_replay(owner_runtime,monkeypatch,linked):
+    from app.core.resource_manager import ResourceManager, WorkAdmissionRefused
+    from app.services.agent_jobs import AgentJobWorker
+    original_submit,original_invoke=ResourceManager.submit_task,AgentJobWorker._invoke
+    attempts,calls=[],[]
+    async def submit(self,key,factory):
+        attempts.append(key)
+        if len(attempts)==1:
+            raise WorkAdmissionRefused('Synthetic pre-invocation capacity race')
+        return await original_submit(self,key,factory)
+    async def invoke(self,key,payload):
+        calls.append(key)
+        return await original_invoke(self,key,payload)
+    monkeypatch.setattr(ResourceManager,'submit_task',submit)
+    monkeypatch.setattr(AgentJobWorker,'_invoke',invoke)
+    factory,_=owner_runtime
+    with factory() as client:
+        task=client.post('/api/tasks/',json={'title':'Admission regression','assigned_agent':'budget_guardian'}).json() if linked else None
+        key=run(client,'budget_guardian',task_id=task['task_id'] if task else None)
+        client.post('/api/security/resume')
+        result=wait_result(client,'budget_guardian',key)
+        assert result['outputs']['status']=='success' and len(attempts)==2 and calls==['budget_guardian']
+        if task:
+            assert client.get('/api/tasks/'+task['task_id']).json()['state']=='completed'
+
+
+def test_invoked_specialist_refusal_is_failed_without_replay(owner_runtime,monkeypatch):
+    from app.core.resource_manager import WorkAdmissionRefused
+    from app.services.agent_jobs import AgentJobWorker
+    calls=[]
+    async def invoke(self,key,payload):
+        calls.append(key)
+        raise WorkAdmissionRefused('Synthetic error inside invoked specialist')
+    monkeypatch.setattr(AgentJobWorker,'_invoke',invoke)
+    factory,_=owner_runtime
+    with factory() as client:
+        key=run(client,'budget_guardian')
+        client.post('/api/security/resume')
+        result=wait_result(client,'budget_guardian',key,'failed')
+        assert calls==['budget_guardian'] and 'no automatic replay' in result['error']
+
+
+@pytest.mark.parametrize('event',['owner_cancel','emergency','deadline'])
+def test_terminal_state_wins_before_specialist_capacity_deferral(owner_runtime,monkeypatch,event):
+    from datetime import datetime,timezone
+    from app import database as db
+    from app.core.resource_manager import ResourceManager, WorkAdmissionRefused
+    from app.models.agent import AgentExecution,ExecutionStatus
+    from app.models.task import Task,TaskState
+    from app.services.agent_jobs import AgentJobWorker
+    calls=[]
+    async def submit(self,key,factory):
+        async with db.async_session_factory() as session:
+            row=await session.get(AgentExecution,key.removeprefix('agent-job-'))
+            task=await session.get(Task,row.task_id)
+            if event=='owner_cancel':
+                row.status=ExecutionStatus.CANCELLED
+                task.state=TaskState.CANCELLED
+            elif event=='emergency':
+                self._emergency_stopped=True
+            else:
+                task.deadline=datetime(2020,1,1,tzinfo=timezone.utc)
+            await session.commit()
+        raise WorkAdmissionRefused('Synthetic state change before factory invocation')
+    async def invoke(self,*args):
+        calls.append(1)
+        raise AssertionError('No terminal job may execute')
+    monkeypatch.setattr(ResourceManager,'submit_task',submit)
+    monkeypatch.setattr(AgentJobWorker,'_invoke',invoke)
+    factory,_=owner_runtime
+    with factory() as client:
+        task=client.post('/api/tasks/',json={'title':'Terminal admission race','assigned_agent':'budget_guardian'}).json()
+        key=run(client,'budget_guardian',task_id=task['task_id'])
+        client.post('/api/security/resume')
+        expected='failed' if event=='deadline' else 'cancelled'
+        result=wait_result(client,'budget_guardian',key,expected)
+        assert result['outputs'] is None and not calls
+        assert client.get('/api/tasks/'+task['task_id']).json()['state']==expected

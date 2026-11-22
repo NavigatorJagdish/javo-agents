@@ -66,3 +66,8 @@ uses no owner credentials, live social/email action, cloud model or paid service
 A green engine check proves those paths on that runner; it does not certify
 every n8n node, production security or readiness on an8GB laptop. Run one heavy
 external tool at a time; the laptop's interrupted install remains unverified.
+
+Actual engine acceptance at5aac1c9/run44767817891 passed both paths. It caught
+an expression-delimiter collision in the HTTP JSON bodies that generic JavaScript
+compilation did not catch. Nested object closings are now spaced and guarded by
+the template contract check. Approval never substitutes for the final run receipt.

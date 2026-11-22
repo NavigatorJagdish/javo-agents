@@ -85,6 +85,16 @@ dependency entries (30critical,67high,42moderate,2low), including propagated
 parent findings. These are not141 independent exploitable defects. Critical
 leaf findings include fast-xml-parser, form-data and tar. No owner data or live
 service is connected. Lifecycle scripts remain disabled. A nonbreaking lockfile
-repair and integrity reinstall are in progress; actual engine acceptance and
-a fresh audit are required before recommending activation. Do not use npm's
-suggested force downgrade to an obsolete n8n release as a security fix.
+update did not clear pinned critical leaves. External-only overrides then
+updated fast-xml-parser, form-data and tar; compatible updates for other affected
+packages followed. No forced downgrade to an obsolete n8n release was used.
+
+On22November, inspected completed source5aac1c9 CI run44767817891: actual native
+SQLite import and original17-node approval/result/rejection engine acceptance
+passed. Its fresh audit reports0critical,61high,44moderate and26low entries.
+These include propagated parents. Remaining old major-version dependencies
+require upstream-compatible migration and independent checks; do not replace
+them blindly merely to obtain a clean count. This runtime remains unsuitable
+for production activation with owner data. The laptop installation is partial;
+the isolated runner's results do not certify it. Seven loaded core node types
+are the tested boundary, not all n8n adapters or deployment security.

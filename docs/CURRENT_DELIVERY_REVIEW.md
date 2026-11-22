@@ -1,4 +1,4 @@
-# Current delivery review — 20 November 2026
+# Current delivery review — 22 November 2026
 
 Javo Agents remains an unfinished development build. This review separates
 working increments, incomplete implementation, external setup and proposed
@@ -17,9 +17,9 @@ in [draft PR #5](https://github.com/NavigatorJagdish/javo-agents/pull/5).
 | AI Team | Real definitions, enable/disable, supported Budget Guardian/Goal Persistence execution and receipts | Remaining specialist execution is explicitly unavailable; registration is not completion |
 | AI settings | Shared encrypted credentials/models/defaults, explicit key removal, durable usage ledger and zero-spend guards | Verified pricing, quotas, account/task budgets, paid activation and reconciliation remain incomplete |
 | Accounts | Real owner-scoped records, saved per-account brands, account-bound encrypted legacy credential migration, redaction and separate removal | Official OAuth, capability verification, token refresh/revocation and live results are unavailable |
-| Companion and voice | Typed controls, bounded configured-model text path, actual Kokoro/Whisper HTTP generation/transcription and original effects/pronunciation customization | Approximate Hindi frontend, imperfect recognition; physical mic/quality, streaming, wake word and custom training remain open |
+| Companion and voice | Typed controls, bounded configured-model text path, actual Kokoro/Whisper HTTP generation/transcription, nine original prosody tones/intensity, standard-rate effects and pronunciation customization | These are effects, not trained emotion or natural laughter. Approximate Hindi frontend, imperfect recognition; physical mic/quality, streaming and wake word remain open. Custom training/recordings setup is deferred |
 | Creation studio | Encrypted local media settings, reviewed durable submission/observed receipts, safe artifact checks and actual official Google trend refresh | Media tests use synthetic service; no actual image/video render accepted on this host |
-| Reviewed integrations | Eleven pinned references, scoped grants, exact saved-graph owner review, own-result reads and actual LangGraph/MCP/stdio compatibility | Full upstream runtimes are not all installed/verified;17-node n8n template needs separate engine acceptance |
+| Reviewed integrations | Eleven pinned references, scoped grants, exact saved-graph owner review, own-result reads, actual LangGraph/MCP/stdio compatibility and actual17-node n8n approval/result/rejection acceptance on an isolated runner | Full upstream runtimes are not all installed/verified; owner-laptop n8n install remains incomplete, and external dependency findings remain unresolved |
 | Local model smoke | Real small Qwen model through companion/router/worker/usage ledger, with saved counts after restart | One synthetic prompt on this host; not multilingual quality, sustained load or full hardware acceptance |
 | Setup | Measured hardware/service data, real provider saves, explicit bounded loopback model-list check, honest capability guidance | A guide finish or listed model is not a product/model performance certificate |
 | Workflows | Revisioned graphs, conflicts/restore/copy, actual local runs, data-only conditional branches and durable mid-run owner review with continuation without replay | Six executable types; automatic triggers, retries, live actions and broader approvals remain unavailable |
@@ -27,6 +27,14 @@ in [draft PR #5](https://github.com/NavigatorJagdish/javo-agents/pull/5).
 | Skills | Two built-in deterministic skills and permission/timeout/trust checks | AST/subprocess checks are not a hardened OS sandbox for arbitrary downloaded code |
 
 ## Remaining implementation
+
+Source5aac1c9 external engine run44767817891 passed both actual owner-review /
+verified-result and rejection-without-dispatch paths. Its audit is0critical,
+61high,44moderate and26low propagated entries. Critical fixes do not make that
+runtime production-ready. Original MIT notice remains unchanged; n8n and model
+files remain outside application/source bundles. Voice/workflow runtime source
+f8c18fc passed all four checks including real frozen speech and installer;
+later Windows specialist-browser failure is under investigation separately.
 
 | Priority | Work remaining | Acceptance evidence needed |
 | --- | --- | --- |

@@ -18,6 +18,10 @@ on:
       - "scripts/verify-n8n-templates.cjs"
       - ".github/workflows/ci-frontend.yml"
 
+concurrency:
+  group: javo-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   typecheck-and-build:
     runs-on: ubuntu-latest

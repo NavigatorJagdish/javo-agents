@@ -59,12 +59,12 @@ certification. Repeat explicitly using:
 python scripts/verify-local-speech.py --model-root D:/openaiprojects/local-models/speech --output-dir D:/openaiprojects/voice-acceptance --tones
 ```
 
-The standalone frozen Windows engine also passed actual neural HTTP acceptance
-in CI run44708574949: English6.172s, Hindi6.797s, radio6.062s; Whisper1.016s and
-1.187s. These faster numbers describe that CI runner. The same run later caught
-a packaging manifest mismatch for the new catalog data; engine acceptance does
-not certify the subsequent installer steps. The verifier now includes and checks
-the catalog hash, with missing/tampered-catalog regressions.
+The standalone frozen Windows engine atf8c18fc passed all seven real tone WAVs
+in CI run44758263449, taking5.407–9.422seconds per short clip on that runner.
+English/Hindi Whisper round trips took1.140s/1.313s. The same completed run
+passed packaged startup/restart/quit, unsigned installer/uninstall/reinstall and
+profile preservation. These are runner measurements, not laptop latency or
+speech quality certification. Recognition remains imperfect and needs review.
 
 ## Images, videos and trends
 
@@ -108,7 +108,7 @@ not resume execution or authorize publishing, paid actions, email or shell acces
 | LangGraph | Optional compiled read-only SDK example | Broader model/review orchestration |
 | Aider | Original read-only context export | Reviewed edits in a separate checkout/CLI |
 | Claude Task Master | Original task JSON export | External-only license review and actual CLI/MCP use |
-| n8n | Read-only and17-node reviewed drafting templates | Separate instance, credentials, import/run acceptance |
+| n8n | Read-only and17-node reviewed drafting templates; actual isolated approval/result/rejection acceptance | Owner-laptop install incomplete; remaining upstream dependency/security review and production isolation |
 | Cloudflare Agentic Inbox | Catalog/reference | Domain/email/account deployment and explicit send authorization |
 | LangChain Agent Inbox | Review-format export, archived warning | Upstream is archived; no hosted UI activated |
 | Awesome MCP Servers | Discovery reference only | Audit each selected server; directory listing is not vetting |
