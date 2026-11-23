@@ -28,7 +28,7 @@ const assert = require('node:assert/strict');
     assert.equal(saved.connection_verified, false);
     assert(!(JSON.stringify(saved).includes('synthetic-ui-')), 'Account API exposed synthetic credential values');
     const oauth = await page.request.post(base+'/api/accounts/synthetic-legacy-account/oauth/initiate', { headers: { Authorization: 'Bearer '+process.env.JAVO_OWNER_ACCESS_TOKEN }, data: {} });
-    assert.equal(oauth.status(), 501);
+    assert.equal(oauth.status(), 409);
     await page.getByRole('button', { name: 'Remove saved credentials', exact: true }).click();
     await page.getByRole('button', { name: 'Confirm credential removal', exact: true }).click();
     await page.getByText('No saved credentials', { exact: true }).waitFor();
