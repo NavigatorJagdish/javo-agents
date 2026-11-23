@@ -17,6 +17,7 @@ from app.api.routes.telegram import router as telegram_router
 from app.api.routes.devices import router as devices_router
 from app.api.routes.integrations import router as integrations_router
 from app.api.routes.studio import router as studio_router
+from app.api.routes.chat import router as chat_router
 
 api_router = APIRouter()
 
@@ -35,5 +36,6 @@ api_router.include_router(telegram_router)
 api_router.include_router(devices_router)
 api_router.include_router(integrations_router)
 api_router.include_router(studio_router)
+api_router.include_router(chat_router)
 
 __all__ = ["api_router"]

@@ -312,7 +312,7 @@ export const Workflows: React.FC = () => {
       kind === "ai_prompt"
         ? {
             prompt: "Draft a short caption for manual review.",
-            provider: "ollama",
+            provider: "openai",
             max_tokens: 128,
           }
         : kind === "delay"
@@ -350,11 +350,11 @@ export const Workflows: React.FC = () => {
       end = crypto.randomUUID();
     const config = {
       prompt: kind === 'hindi' ? 'Write a short natural Hindi voiceover in Devanagari from the supplied brief. Keep below600 characters. Do not invent facts or claim actions.' : kind === 'trends' ? 'Suggest three original content ideas using only supplied trend titles, sources and timestamps. State missing context. Never claim live social analytics or guaranteed popularity.' : "Draft a short caption for manual review.",
-      provider: "ollama",
+      provider: "openai",
       max_tokens: 128,
     };
     setName(kind === 'hindi' ? 'Hindi voice script' : kind === 'trends' ? 'Source-labelled trend ideas' : "Local caption draft");
-    setDescription('Review this saved local-text workflow before running. Audio/media rendering and publication are separate explicit operations.');
+    setDescription('Review this saved text workflow before running. Audio/media rendering and publication are separate explicit operations.');
     setNodes([
       {
         id: start,
@@ -402,7 +402,7 @@ export const Workflows: React.FC = () => {
     const specs=[
       {kind:'trigger',label:'Manual start',config:{}},
       {kind:'condition',label:'Generate requested?',config:{source:'input',field:'generate',operator:'equals',value:true}},
-      {kind:'ai_prompt',label:'Draft caption',config:{prompt:'Draft a short original caption from the supplied brief for owner review.',provider:'ollama',max_tokens:128}},
+      {kind:'ai_prompt',label:'Draft caption',config:{prompt:'Draft a short original caption from the supplied brief for owner review.',provider:'openai',max_tokens:128}},
       {kind:'approval',label:'Review actual draft',config:{instructions:'Read the actual generated draft and supplied facts before approving continuation.'}},
       {kind:'end',label:'End',config:{}},
     ];
@@ -916,7 +916,7 @@ export const Workflows: React.FC = () => {
                   />
                 </Field>
                 <p className="text-xs text-slate-500">
-                  AI Prompt: prompt, provider="ollama", max_tokens (1–1024).
+                  AI Prompt: prompt, provider="openai" or "gemini", max_tokens (1–1024).
                   Delay: seconds (0–30). Trigger/End: empty object. Do not put
                   credentials in graph configuration.
                   Conditions read bounded input fields or previous output using equals, not_equals, contains or exists. Approval requires review instructions.

@@ -167,23 +167,29 @@ SUPPORTED_NODES = {"trigger", "ai_prompt", "delay", "condition", "approval", "en
 
 
 class Condition(Input):
-    model_config = ConfigDict(extra='forbid', strict=True, allow_inf_nan=False)
-    source: Literal['input', 'previous_output'] = 'input'
-    field: str = Field(default='', max_length=320)
-    operator: Literal['equals', 'not_equals', 'contains', 'exists']
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    source: Literal["input", "previous_output"] = "input"
+    field: str = Field(default="", max_length=320)
+    operator: Literal["equals", "not_equals", "contains", "exists"]
     value: str | bool | int | float | None = None
 
-    @model_validator(mode='after')
+    @model_validator(mode="after")
     def check_field(self):
-        if self.source == 'input' and (not self.field or len(self.field.split('.')) > 8 or
-                any(not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,39}', key) for key in self.field.split('.'))):
-            raise ValueError('Condition needs a bounded dotted JSON field')
-        if self.source == 'previous_output' and self.field:
-            raise ValueError('Previous-output conditions do not use a field path')
+        if self.source == "input" and (
+            not self.field
+            or len(self.field.split(".")) > 8
+            or any(
+                not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,39}", key)
+                for key in self.field.split(".")
+            )
+        ):
+            raise ValueError("Condition needs a bounded dotted JSON field")
+        if self.source == "previous_output" and self.field:
+            raise ValueError("Previous-output conditions do not use a field path")
         if isinstance(self.value, str) and len(self.value) > 1024:
-            raise ValueError('Condition value is too long')
-        if self.operator == 'contains' and not isinstance(self.value, str):
-            raise ValueError('Contains needs a text value')
+            raise ValueError("Condition value is too long")
+        if self.operator == "contains" and not isinstance(self.value, str):
+            raise ValueError("Contains needs a text value")
         return self
 
 
@@ -191,35 +197,76 @@ def condition_result(config, input_data, previous):
     """Data-only predicate. A branch never grants permission or executes code."""
     rule = Condition.model_validate(config)
     found, actual = True, previous
-    if rule.source == 'input':
+    if rule.source == "input":
         actual = input_data
-        for key in rule.field.split('.'):
+        for key in rule.field.split("."):
             if not isinstance(actual, dict) or key not in actual:
                 found = False
                 break
             actual = actual[key]
-    if rule.operator == 'exists':
+    if rule.operator == "exists":
         return found
     if not found:
         return False
-    if rule.operator == 'contains':
+    if rule.operator == "contains":
         return isinstance(actual, str) and rule.value in actual
     equal = type(actual) is type(rule.value) and actual == rule.value
-    return equal if rule.operator == 'equals' else not equal
+    return equal if rule.operator == "equals" else not equal
 
 
 def conditional_review_template():
     ids = [str(uuid4()) for _ in range(5)]
-    kinds = [('trigger', 'Manual start', {}),
-        ('condition', 'Generate requested?', {'source':'input','field':'generate','operator':'equals','value':True}),
-        ('ai_prompt', 'Draft caption', {'prompt':'Draft a short original caption from the supplied brief for owner review.','provider':'ollama','max_tokens':128}),
-        ('approval', 'Review actual draft', {'instructions':'Read the actual generated draft and supplied facts before approving continuation.'}),
-        ('end', 'End', {})]
-    return Definition(name='Conditional draft with owner review', description='Provide generate=true and a verified brief. False skips drafting; true waits for owner review.',
-        nodes=[Node(id=ids[i],node_type=kind,label=label,config=config,is_entry_point=i==0,
-            position_x=30+i*240,position_y=180 if i==4 else 80) for i,(kind,label,config) in enumerate(kinds)],
-        edges=[Edge(source_node_id=ids[a],target_node_id=ids[b],condition=condition)
-            for a,b,condition in [(0,1,None),(1,2,'true'),(1,4,'false'),(2,3,None),(3,4,None)]]).model_dump(mode='json')
+    kinds = [
+        ("trigger", "Manual start", {}),
+        (
+            "condition",
+            "Generate requested?",
+            {"source": "input", "field": "generate", "operator": "equals", "value": True},
+        ),
+        (
+            "ai_prompt",
+            "Draft caption",
+            {
+                "prompt": "Draft a short original caption from the supplied brief for owner review.",
+                "provider": "openai",
+                "max_tokens": 128,
+            },
+        ),
+        (
+            "approval",
+            "Review actual draft",
+            {
+                "instructions": "Read the actual generated draft and supplied facts before approving continuation."
+            },
+        ),
+        ("end", "End", {}),
+    ]
+    return Definition(
+        name="Conditional draft with owner review",
+        description="Provide generate=true and a verified brief. False skips drafting; true waits for owner review.",
+        nodes=[
+            Node(
+                id=ids[i],
+                node_type=kind,
+                label=label,
+                config=config,
+                is_entry_point=i == 0,
+                position_x=30 + i * 240,
+                position_y=180 if i == 4 else 80,
+            )
+            for i, (kind, label, config) in enumerate(kinds)
+        ],
+        edges=[
+            Edge(source_node_id=ids[a], target_node_id=ids[b], condition=condition)
+            for a, b, condition in [
+                (0, 1, None),
+                (1, 2, "true"),
+                (1, 4, "false"),
+                (2, 3, None),
+                (3, 4, None),
+            ]
+        ],
+    ).model_dump(mode="json")
 
 
 def execution_plan(definition):
@@ -243,6 +290,7 @@ def execution_plan(definition):
         raise ValueError("Manual Trigger cannot have incoming connections")
     node_map = {n.id: n for n in graph.nodes}
     order, visited = [], set()
+
     def walk(key):
         if key in visited:
             return
@@ -250,6 +298,7 @@ def execution_plan(definition):
         order.append(node_map[key])
         for edge in successors[key]:
             walk(edge.target_node_id)
+
     walk(entries[0].id)
     if len(visited) != len(graph.nodes):
         raise ValueError("Connect every node to the manual Trigger")
@@ -260,12 +309,12 @@ def execution_plan(definition):
         outgoing = successors[node.id]
         if node.node_type == NodeType.END:
             if outgoing:
-                raise ValueError('End cannot have outgoing connections')
+                raise ValueError("End cannot have outgoing connections")
         elif node.node_type == NodeType.CONDITION:
-            if len(outgoing) != 2 or {e.condition for e in outgoing} != {'true', 'false'}:
-                raise ValueError('Condition needs exactly one true and one false connection')
+            if len(outgoing) != 2 or {e.condition for e in outgoing} != {"true", "false"}:
+                raise ValueError("Condition needs exactly one true and one false connection")
         elif len(outgoing) != 1 or outgoing[0].condition:
-            raise ValueError('Each ordinary node needs one unconditional connection')
+            raise ValueError("Each ordinary node needs one unconditional connection")
         config = node.config or {}
         if node.node_type in {NodeType.TRIGGER, NodeType.END}:
             if config:
@@ -286,8 +335,10 @@ def execution_plan(definition):
                 or not 1 <= len(config["prompt"].strip()) <= 8000
             ):
                 raise ValueError("AI Prompt needs nonempty prompt text up to8000 characters")
-            if config.get("provider", "ollama") != "ollama":
-                raise ValueError("Only the explicitly configured local provider is supported")
+            if config.get("provider", "ollama") not in {"ollama", "openai", "gemini"}:
+                raise ValueError(
+                    "Choose an explicitly configured OpenAI or Gemini provider (legacy local graphs retain Ollama)"
+                )
             tokens = config.get("max_tokens", 256)
             if type(tokens) is not int or not 1 <= tokens <= 1024:
                 raise ValueError("AI Prompt token limit must be between1 and1024")
@@ -295,8 +346,14 @@ def execution_plan(definition):
             Condition.model_validate(config)
         elif node.node_type == NodeType.APPROVAL:
             approvals += 1
-            if set(config) != {'instructions'} or not isinstance(config['instructions'], str) or not 1 <= len(config['instructions'].strip()) <= 2000:
-                raise ValueError('Approval needs review instructions up to2000 characters')
+            if (
+                set(config) != {"instructions"}
+                or not isinstance(config["instructions"], str)
+                or not 1 <= len(config["instructions"].strip()) <= 2000
+            ):
+                raise ValueError("Approval needs review instructions up to2000 characters")
     if total_wait > 30 or ai_count > 3 or approvals > 3:
-        raise ValueError("A run supports at most30seconds of delay, three AI prompts and three review gates")
+        raise ValueError(
+            "A run supports at most30seconds of delay, three AI prompts and three review gates"
+        )
     return order

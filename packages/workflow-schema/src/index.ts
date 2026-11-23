@@ -105,7 +105,7 @@ export const NODE_TYPE_REGISTRY: Record<NodeType, NodeTypeDefinition> = {
     isEntryCapable: false,
     fields: [
       { key: "prompt_template", type: "string", required: true, description: "Prompt template with {{variable}} placeholders" },
-      { key: "provider", type: "string", description: "auto | ollama | gemini | openai", defaultValue: "ollama" },
+      { key: "provider", type: "string", description: "auto | ollama | gemini | openai", defaultValue: "openai" },
       { key: "max_tokens", type: "number", description: "Token ceiling", defaultValue: 1024 },
     ],
   },

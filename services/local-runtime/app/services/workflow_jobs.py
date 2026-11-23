@@ -34,8 +34,8 @@ from app.services.workflow_reviews import ReviewWait, at_gate, completed_events
 logger = logging.getLogger(__name__)
 AUTHORIZATION = {
     "owner": LOCAL_OWNER,
-    "permissions": ["read_workflows", "local_text_generation"],
-    "version": 1,
+    "permissions": ["read_workflows", "text_generation"],
+    "version": 2,
 }
 
 
@@ -83,7 +83,7 @@ def run_response(row):
         "current_node_id": row.current_node_id,
         "execution_log": row.execution_log if value else [],
         "error": row.error,
-        "message": "Actual local-text execution receipt; no tools or social action was performed"
+        "message": "Actual text execution receipt; no tools or social action was performed"
         if value
         else "Legacy or invalid receipt is not verified evidence of workflow execution",
     }
@@ -95,16 +95,29 @@ async def enqueue(session, workflow, definition, revision, input_data, *, commit
     if revision < 1:
         raise HTTPException(409, "Save and review this legacy definition before running")
     count = await session.scalar(
-        select(func.count()).select_from(Run).where(Run.status.in_([State.QUEUED, State.RUNNING, State.WAITING_APPROVAL]))
+        select(func.count())
+        .select_from(Run)
+        .where(Run.status.in_([State.QUEUED, State.RUNNING, State.WAITING_APPROVAL]))
     )
     if count >= get_settings().max_queue_size:
         raise HTTPException(429, "Saved workflow execution queue is full")
     if await session.scalar(
         select(Run.id)
-        .where(Run.workflow_id == workflow.id, Run.status.in_([State.QUEUED, State.RUNNING, State.WAITING_APPROVAL]))
+        .where(
+            Run.workflow_id == workflow.id,
+            Run.status.in_([State.QUEUED, State.RUNNING, State.WAITING_APPROVAL]),
+        )
         .limit(1)
     ):
         raise HTTPException(409, "This workflow already has a queued or running execution")
+    from app.services.provider_settings import effective
+
+    providers = effective()["providers"]
+    ai_models = {}
+    for node in definition.get("nodes", []):
+        if node.get("node_type") == "ai_prompt":
+            provider = (node.get("config") or {}).get("provider", "ollama")
+            ai_models[node["id"]] = {"provider": provider, "model": providers[provider]["model"]}
     now = datetime.now(timezone.utc)
     run = Run(
         id=str(uuid4()),
@@ -116,6 +129,7 @@ async def enqueue(session, workflow, definition, revision, input_data, *, commit
             "_javo_workflow_run": 1,
             "authorization": AUTHORIZATION,
             "definition": definition,
+            "ai_models": ai_models,
             "revision": revision,
             "fingerprint": fingerprint(definition),
             "input": input_data,
@@ -129,7 +143,7 @@ async def enqueue(session, workflow, definition, revision, input_data, *, commit
             action=AuditAction.EXECUTE,
             resource_type="workflow_execution",
             resource_id=run.id,
-            description="Owner queued a reviewed manual local-text workflow",
+            description="Owner queued a reviewed manual text workflow",
         )
     )
     if commit:
@@ -142,7 +156,9 @@ async def enqueue(session, workflow, definition, revision, input_data, *, commit
 async def cancel(session, run):
     changed = await session.execute(
         update(Run)
-        .where(Run.id == run.id, Run.status.in_([State.QUEUED, State.RUNNING, State.WAITING_APPROVAL]))
+        .where(
+            Run.id == run.id, Run.status.in_([State.QUEUED, State.RUNNING, State.WAITING_APPROVAL])
+        )
         .values(
             status=State.CANCELLED,
             completed_at=datetime.now(timezone.utc),
@@ -181,13 +197,23 @@ class WorkflowWorker:
             self._lease = RuntimeLease(path + ".workflow-worker.lock")
             self._lease.acquire()
         async with db.async_session_factory() as session:
-            await session.execute(update(Run).where(
-                Run.status == State.WAITING_APPROVAL,
-                ~select(WorkflowNodeReview.id).where(
-                    WorkflowNodeReview.execution_id == Run.id,
-                    WorkflowNodeReview.status == 'pending').exists(),
-            ).values(status=State.FAILED, completed_at=datetime.now(timezone.utc),
-                error='Legacy or missing owner-review checkpoint; no continuation was run'))
+            await session.execute(
+                update(Run)
+                .where(
+                    Run.status == State.WAITING_APPROVAL,
+                    ~select(WorkflowNodeReview.id)
+                    .where(
+                        WorkflowNodeReview.execution_id == Run.id,
+                        WorkflowNodeReview.status == "pending",
+                    )
+                    .exists(),
+                )
+                .values(
+                    status=State.FAILED,
+                    completed_at=datetime.now(timezone.utc),
+                    error="Legacy or missing owner-review checkpoint; no continuation was run",
+                )
+            )
             await session.execute(
                 update(Run)
                 .where(Run.status == State.RUNNING)
@@ -285,11 +311,11 @@ class WorkflowWorker:
             await asyncio.sleep(0.1)
 
     async def _invoke(self, run_id, value):
-        plan = execution_plan(value['definition'])
+        plan = execution_plan(value["definition"])
         nodes = {node.id: node for node in plan}
         outgoing = {node.id: [] for node in plan}
-        for edge in value['definition']['edges']:
-            outgoing[edge['source_node_id']].append(edge)
+        for edge in value["definition"]["edges"]:
+            outgoing[edge["source_node_id"]].append(edge)
         async with db.async_session_factory() as session:
             stored = await session.get(Run, run_id)
             completed = completed_events(stored)
@@ -301,16 +327,21 @@ class WorkflowWorker:
             # completed AI/delay node is invoked again after owner approval.
             if step < len(completed):
                 event = completed[step]
-                if event.get('node_id') != current or event.get('node_type') != node.node_type.value:
-                    raise ValueError('Saved checkpoint path changed')
-                result = event.get('output')
+                if (
+                    event.get("node_id") != current
+                    or event.get("node_type") != node.node_type.value
+                ):
+                    raise ValueError("Saved checkpoint path changed")
+                result = event.get("output")
                 if not isinstance(result, dict):
-                    raise ValueError('Missing completed-node output')
+                    raise ValueError("Missing completed-node output")
                 await self._checkpoint(run_id, value)
                 if node.node_type == NodeType.AI_PROMPT:
-                    previous = result['text']
-                if node.node_type == NodeType.CONDITION and result.get('matched') is not condition_result(node.config, value['input'], previous):
-                    raise ValueError('Saved branch decision changed')
+                    previous = result["text"]
+                if node.node_type == NodeType.CONDITION and result.get(
+                    "matched"
+                ) is not condition_result(node.config, value["input"], previous):
+                    raise ValueError("Saved branch decision changed")
                 current = self._next(node, outgoing[current], result)
                 step += 1
                 continue
@@ -329,12 +360,13 @@ class WorkflowWorker:
                 response = await get_ai_router().generate(
                     envelope,
                     system_prompt="Draft text for a manually reviewed workflow. Return text only. You have no tools and cannot perform actions or verify platform results.",
-                    provider="ollama",
+                    provider=config.get("provider", "ollama"),
+                    model=value.get("ai_models", {}).get(node.id, {}).get("model"),
                     fallback_to_local=False,
                     max_tokens=config.get("max_tokens", 256),
                 )
                 if not response.content.strip() or len(response.content) > 8192:
-                    raise RuntimeError("Invalid local model output")
+                    raise RuntimeError("Invalid model output")
                 previous = response.content
                 result = {
                     "text": previous,
@@ -347,23 +379,26 @@ class WorkflowWorker:
                 await asyncio.sleep(config["seconds"])
                 result = {"waited_seconds": config["seconds"]}
             elif node.node_type == NodeType.CONDITION:
-                result = {'matched': condition_result(config, value['input'], previous), 'actions_executed': False}
+                result = {
+                    "matched": condition_result(config, value["input"], previous),
+                    "actions_executed": False,
+                }
             elif node.node_type == NodeType.APPROVAL:
                 result = await at_gate(run_id, value, node, previous)
             await self._checkpoint(run_id, value, node=node, output=result)
             current = self._next(node, outgoing[current], result)
             step += 1
         if step < len(completed):
-            raise ValueError('Saved checkpoint extends beyond this path')
+            raise ValueError("Saved checkpoint extends beyond this path")
 
     @staticmethod
     def _next(node, edges, result):
         if node.node_type == NodeType.END:
             return None
         if node.node_type == NodeType.CONDITION:
-            branch = 'true' if result['matched'] else 'false'
-            return next(edge['target_node_id'] for edge in edges if edge.get('condition') == branch)
-        return edges[0]['target_node_id']
+            branch = "true" if result["matched"] else "false"
+            return next(edge["target_node_id"] for edge in edges if edge.get("condition") == branch)
+        return edges[0]["target_node_id"]
 
     async def _finish(self, run_id, state, error=None):
         async with db.async_session_factory() as session:
@@ -402,15 +437,15 @@ class WorkflowWorker:
         key, value = claim
         self._active_id = key
         started = False
+
         async def admitted():
             nonlocal started
             started = True
             return await self._invoke(key, value)
+
         try:
             self._operation = asyncio.create_task(
-                get_resource_manager().submit_task(
-                    "workflow-" + key, admitted
-                )
+                get_resource_manager().submit_task("workflow-" + key, admitted)
             )
             await asyncio.wait_for(self._operation, timeout=180)
             await self._finish(key, State.COMPLETED)
@@ -423,7 +458,9 @@ class WorkflowWorker:
         except WorkAdmissionRefused:
             if started:
                 # A refusal raised inside actual work is not proof it did not run.
-                await self._finish(key, State.FAILED, 'An admitted operation failed; no automatic replay')
+                await self._finish(
+                    key, State.FAILED, "An admitted operation failed; no automatic replay"
+                )
             else:
                 await self._defer_unstarted(key, value)
         except RunCancelled:
@@ -431,7 +468,7 @@ class WorkflowWorker:
                 key, State.CANCELLED, "Execution cancelled, archived or no longer authorized"
             )
         except Exception as error:
-            logger.warning('Local workflow segment failed (%s)', type(error).__name__)
+            logger.warning("Local workflow segment failed (%s)", type(error).__name__)
             await self._finish(
                 key,
                 State.FAILED,
@@ -443,16 +480,20 @@ class WorkflowWorker:
     async def _defer_unstarted(self, key, value):
         """Close claim/admission race without replaying an invoked operation."""
         async with db.async_session_factory() as session:
-            await session.execute(text('BEGIN IMMEDIATE'))
+            await session.execute(text("BEGIN IMMEDIATE"))
             row = await session.get(Run, key)
             if row and row.status == State.RUNNING and saved_run(row) == value:
                 workflow = await session.get(Workflow, row.workflow_id)
-                if (get_resource_manager()._emergency_stopped or not workflow or
-                        workflow.user_id not in OWNER_IDS or workflow.status == WorkflowStatus.ARCHIVED):
-                    row.status, row.error = State.CANCELLED, 'Work cancelled before admission'
+                if (
+                    get_resource_manager()._emergency_stopped
+                    or not workflow
+                    or workflow.user_id not in OWNER_IDS
+                    or workflow.status == WorkflowStatus.ARCHIVED
+                ):
+                    row.status, row.error = State.CANCELLED, "Work cancelled before admission"
                     row.completed_at = datetime.now(timezone.utc)
-                elif datetime.fromisoformat(value['deadline']) <= datetime.now(timezone.utc):
-                    row.status, row.error = State.FAILED, 'Queued run expired before admission'
+                elif datetime.fromisoformat(value["deadline"]) <= datetime.now(timezone.utc):
+                    row.status, row.error = State.FAILED, "Queued run expired before admission"
                     row.completed_at = datetime.now(timezone.utc)
                 else:
                     row.status = State.QUEUED

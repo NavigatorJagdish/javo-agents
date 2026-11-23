@@ -13,11 +13,13 @@ from app.services import provider_settings as providers
 @pytest.fixture
 def configured(tmp_path, monkeypatch):
     settings = Settings(
+        default_ai_provider="ollama",
         provider_config_path=str(tmp_path / "providers.enc"),
         usage_ledger_path=str(tmp_path / "usage.sqlite"),
         encryption_key="synthetic-routing-master-key-" * 2,
     )
     monkeypatch.setattr(providers, "get_settings", lambda: settings)
+    providers.update_provider("ollama", {"enabled": True})
     return settings
 
 
@@ -69,7 +71,7 @@ async def test_gemini_key_is_in_header_never_url(configured, monkeypatch):
     router = AIRouter()
     # This isolates header construction through MockTransport, with no real
     # request. Production direct adapter calls retain the paid-execution gate.
-    monkeypatch.setattr(router, '_check_budget', lambda provider: None)
+    monkeypatch.setattr(router, "_check_budget", lambda provider: None)
     result = await router._call_gemini("Hello", None, None, 0.7, 50)
     assert result.cost_usd is None
 
@@ -89,7 +91,9 @@ async def test_cloud_budget_fallback_drops_cloud_model(configured, monkeypatch):
 
     router = AIRouter()
     monkeypatch.setattr(router, "_call_ollama", local)
-    response = await router.generate("Hello", provider="gemini", model="cloud-only-model")
+    response = await router.generate(
+        "Hello", provider="gemini", model="cloud-only-model", fallback_to_local=True
+    )
     assert response.provider == "ollama"
 
 

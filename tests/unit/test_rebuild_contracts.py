@@ -124,10 +124,10 @@ def test_changed_approval_is_rejected(publication, tmp_path, change):
 
 def test_live_mode_does_not_simulate_success(publication):
     adapter, _, _ = publication
-    finish(publishing.approve_schedule(adapter, "schedule", "live", "owner"))
     with pytest.raises(HTTPException) as error:
-        finish(publishing.dispatch_schedule(adapter, "schedule"))
-    assert error.value.status_code == 503
+        finish(publishing.approve_schedule(adapter, "schedule", "live", "owner"))
+    assert error.value.status_code == 409
+    assert "official API" in str(error.value.detail)
 
 
 def test_pause_blocks_dispatch(publication):

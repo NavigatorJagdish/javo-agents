@@ -16,14 +16,20 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("JAVO_CONTROL_STATE_PATH", str(tmp_path / "control.json"))
     monkeypatch.setenv("JAVO_PROVIDER_CONFIG_PATH", str(tmp_path / "providers.enc"))
     monkeypatch.setenv("JAVO_USAGE_LEDGER_PATH", str(tmp_path / "usage.sqlite"))
-    monkeypatch.setenv('JAVO_ACCOUNT_CREDENTIALS_DIR', str(tmp_path/'account-credentials'))
+    monkeypatch.setenv("JAVO_ACCOUNT_CREDENTIALS_DIR", str(tmp_path / "account-credentials"))
     monkeypatch.setenv("JAVO_ENCRYPTION_KEY", "synthetic-owner-encryption-key-for-tests-" * 2)
     import app.core.resource_manager as resources
+
     resources._resource_manager = None
     # Synthetic model/control tests must not depend on other apps using RAM.
     # Admission itself and pause/stop remain real and independently tested.
-    monkeypatch.setattr(resources.ResourceManager, 'get_metrics', lambda self: resources.SystemMetrics(
-        0, 25, 8192, 16384, 10, 100, len(self._active_tasks), 0))
+    monkeypatch.setattr(
+        resources.ResourceManager,
+        "get_metrics",
+        lambda self: resources.SystemMetrics(
+            0, 25, 8192, 16384, 10, 100, len(self._active_tasks), 0
+        ),
+    )
     db_path = tmp_path / "integration_test.db"
     sched_path = tmp_path / "integration_sched.db"
     monkeypatch.setenv("JAVO_DATABASE_URL", f"sqlite+aiosqlite:///{db_path}")
@@ -34,6 +40,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("JAVO_THUMBNAIL_DIR", str(tmp_path / "thumbnails"))
 
     import app.config as cfg
+
     cfg._settings = None
 
     app = create_app()
@@ -121,7 +128,7 @@ def test_workflow_crud_and_execution(client: TestClient):
     assert r_exec.status_code == 501
     assert client.get(f"/workflows/{wf['id']}/executions").json() == []
     saved = client.get(f"/workflows/{wf['id']}").json()
-    assert saved['run_count'] == 0 and saved['last_run_at'] is None
+    assert saved["run_count"] == 0 and saved["last_run_at"] is None
 
 
 def test_goal_and_security_pause_resume_emergency_stop(client: TestClient):
@@ -160,7 +167,12 @@ def test_goal_and_security_pause_resume_emergency_stop(client: TestClient):
 
 
 def test_control_requires_owner_token(client):
-    assert client.post("/security/emergency-stop", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert (
+        client.post(
+            "/security/emergency-stop", headers={"Authorization": "Bearer wrong"}
+        ).status_code
+        == 401
+    )
     assert client.get("/api/health/", headers={"Authorization": ""}).status_code == 401
 
 
@@ -175,15 +187,27 @@ def test_content_import_approval_and_simulated_receipt(client, tmp_path):
     account = client.post("/api/accounts/", json={"platform": "other", "username": "simulation"})
     assert account.status_code == 201
     from datetime import datetime, timedelta, timezone
-    scheduled = client.post("/api/content/schedule", json={
-        "asset_id": asset["id"], "account_id": account.json()["id"],
-        "scheduled_at": (datetime.now(timezone.utc)+timedelta(days=1)).isoformat(), "caption": "Reviewed caption"})
+
+    scheduled = client.post(
+        "/api/content/schedule",
+        json={
+            "asset_id": asset["id"],
+            "account_id": account.json()["id"],
+            "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+            "caption": "Reviewed caption",
+        },
+    )
     assert scheduled.status_code == 201
     prefix = "/api/content/schedule/" + scheduled.json()["id"]
     assert client.post(prefix + "/publish").status_code == 409
     preview = client.get(prefix + "/preview")
     assert preview.status_code == 200
-    assert client.post(prefix + "/approve", json={"mode": "mock", "fingerprint": preview.json()["fingerprint"]}).status_code == 200
+    assert (
+        client.post(
+            prefix + "/approve", json={"mode": "mock", "fingerprint": preview.json()["fingerprint"]}
+        ).status_code
+        == 200
+    )
     first = client.post(prefix + "/publish")
     assert first.status_code == 200
     assert first.json()["status"] == "simulated"
@@ -202,17 +226,31 @@ def test_emergency_stop_cancels_pending_task(client):
 
 def test_explicit_timer_approval_arm_and_cancel(client, tmp_path):
     from datetime import datetime, timedelta, timezone
+
     (tmp_path / "timer.txt").write_text("Timed simulation", encoding="utf-8")
-    imported = client.post("/api/content/scan-folder", json={"folder_path": str(tmp_path), "recursive": False})
+    imported = client.post(
+        "/api/content/scan-folder", json={"folder_path": str(tmp_path), "recursive": False}
+    )
     asset = imported.json()["imported_assets"][0]
-    account = client.post("/api/accounts/", json={"platform": "other", "username": "timer destination"}).json()
-    schedule = client.post("/api/content/schedule", json={"asset_id": asset["id"], "account_id": account["id"],
-        "scheduled_at": (datetime.now(timezone.utc)+timedelta(days=1)).isoformat()}).json()
+    account = client.post(
+        "/api/accounts/", json={"platform": "other", "username": "timer destination"}
+    ).json()
+    schedule = client.post(
+        "/api/content/schedule",
+        json={
+            "asset_id": asset["id"],
+            "account_id": account["id"],
+            "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+        },
+    ).json()
     prefix = "/api/content/schedule/" + schedule["id"]
     fp = client.get(prefix + "/preview").json()["fingerprint"]
     assert client.post(prefix + "/timer", json={"fingerprint": fp}).status_code == 409
-    assert client.post(prefix + "/approve", json={"mode": "mock", "fingerprint": fp}).status_code == 200
-    assert client.post(prefix + "/timer", json={"fingerprint": "0"*64}).status_code == 409
+    assert (
+        client.post(prefix + "/approve", json={"mode": "mock", "fingerprint": fp}).status_code
+        == 200
+    )
+    assert client.post(prefix + "/timer", json={"fingerprint": "0" * 64}).status_code == 409
     armed = client.post(prefix + "/timer", json={"fingerprint": fp})
     assert armed.status_code == 200 and armed.json()["state"] == "armed"
     assert client.get("/api/content/timers").json()[0]["simulation_only"] is True
@@ -231,14 +269,25 @@ def test_armed_timer_worker_produces_saved_receipt_at_due_time(client, tmp_path)
     (incoming / "clock.txt").write_text("Real worker simulation fixture", encoding="utf-8")
     imported = client.post("/api/content/scan-folder", json={"folder_path": str(incoming)})
     asset = imported.json()["imported_assets"][0]
-    account = client.post("/api/accounts/", json={"platform": "other", "username": "clock simulation"}).json()
+    account = client.post(
+        "/api/accounts/", json={"platform": "other", "username": "clock simulation"}
+    ).json()
     due = datetime.now(timezone.utc) + timedelta(seconds=5)
-    schedule = client.post("/api/content/schedule", json={"asset_id": asset["id"],
-        "account_id": account["id"], "scheduled_at": due.isoformat()})
+    schedule = client.post(
+        "/api/content/schedule",
+        json={
+            "asset_id": asset["id"],
+            "account_id": account["id"],
+            "scheduled_at": due.isoformat(),
+        },
+    )
     assert schedule.status_code == 201
     prefix = "/api/content/schedule/" + schedule.json()["id"]
     fp = client.get(prefix + "/preview").json()["fingerprint"]
-    assert client.post(prefix + "/approve", json={"mode": "mock", "fingerprint": fp}).status_code == 200
+    assert (
+        client.post(prefix + "/approve", json={"mode": "mock", "fingerprint": fp}).status_code
+        == 200
+    )
     assert client.post(prefix + "/timer", json={"fingerprint": fp}).status_code == 200
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
@@ -247,12 +296,12 @@ def test_armed_timer_worker_produces_saved_receipt_at_due_time(client, tmp_path)
             assert datetime.now(timezone.utc) >= due
             # Intent and completed receipt/timer are separate durable commits.
             # An observed in-flight record is truthful, not premature success.
-            assert result.json()['status'] in {'dispatching', 'simulated'}
-            if result.json()['status'] == 'simulated':
-                state = client.get('/api/content/timers').json()[0]['state']
-                assert state in {'executing', 'simulated'}
-                if state == 'simulated':
-                    assert client.get(prefix + '/receipt').json() == result.json()
+            assert result.json()["status"] in {"dispatching", "simulated"}
+            if result.json()["status"] == "simulated":
+                state = client.get("/api/content/timers").json()[0]["state"]
+                assert state in {"executing", "simulated"}
+                if state == "simulated":
+                    assert client.get(prefix + "/receipt").json() == result.json()
                     return
         else:
             assert result.status_code == 404
@@ -262,12 +311,15 @@ def test_armed_timer_worker_produces_saved_receipt_at_due_time(client, tmp_path)
 
 def test_provider_save_redaction_reload_and_removal(client, tmp_path):
     secret = "synthetic-owner-api-value-not-a-real-provider-key"
-    saved = client.put("/api/settings/ai-providers/gemini", json={
-        "api_key": secret, "model": "owner-chosen-model", "enabled": True})
+    saved = client.put(
+        "/api/settings/ai-providers/gemini",
+        json={"api_key": secret, "model": "owner-chosen-model", "enabled": True},
+    )
     assert saved.status_code == 200 and saved.json()["has_api_key"] is True
     assert secret not in saved.text
     assert secret.encode() not in (tmp_path / "providers.enc").read_bytes()
     import app.config as config
+
     config._settings = None
     providers = client.get("/api/settings/ai-providers")
     assert providers.status_code == 200 and secret not in providers.text
@@ -282,100 +334,132 @@ def test_provider_validation_does_not_echo_secret_input(client):
     secret = "synthetic-private-input-must-not-appear"
     invalid = client.put("/api/settings/ai-providers/gemini", json={"api_key": [secret]})
     assert invalid.status_code == 422 and secret not in invalid.text
-    invalid = client.put("/api/settings/ai-providers/openai", json={"base_url": "http://example.com/", "api_key": secret})
+    invalid = client.put(
+        "/api/settings/ai-providers/openai",
+        json={"base_url": "http://example.com/", "api_key": secret},
+    )
     assert invalid.status_code == 422 and secret not in invalid.text
 
 
 def test_ai_defaults_apply_without_enabling_paid_budget(client):
-    saved = client.put("/api/settings/", json={"default_ai_provider": "ollama", "max_tokens_per_request": 512})
+    saved = client.put(
+        "/api/settings/", json={"default_ai_provider": "ollama", "max_tokens_per_request": 512}
+    )
     assert saved.status_code == 200 and saved.json()["max_tokens_per_request"] == 512
     assert client.get("/api/settings/").json()["max_tokens_per_request"] == 512
-    assert client.put("/api/settings/", json={"ai_daily_budget": 5}).status_code == 422
-    assert client.get("/api/settings/").json()["ai_daily_budget"] == 0
+    assert client.put("/api/settings/", json={"ai_daily_budget": 5}).status_code == 200
+    saved = client.get("/api/settings/").json()
+    assert saved["ai_daily_budget"] == 5
+    assert saved["cloud_execution_authorized"] is False
 
 
 def test_companion_controls_use_real_state_and_require_resume_confirmation(client):
     from app.core.resource_manager import get_resource_manager
+
     manager = get_resource_manager()
+
     def command(text, **extra):
-        return client.post('/api/voice/command', json={'transcript': text, **extra})
-    assert command('Runtime status').json()['data']['paused'] is True
-    pending = command('Resume autopilot').json()
-    assert pending['requires_confirmation'] is True
-    assert pending['action_taken'] is None and manager._paused is True
-    assert command('Resume autopilot', confirmed=True).json()['action_taken'] == 'resumed'
+        return client.post("/api/voice/command", json={"transcript": text, **extra})
+
+    assert command("Runtime status").json()["data"]["paused"] is True
+    pending = command("Resume autopilot").json()
+    assert pending["requires_confirmation"] is True
+    assert pending["action_taken"] is None and manager._paused is True
+    assert command("Resume autopilot", confirmed=True).json()["action_taken"] == "resumed"
     assert manager._paused is False
-    assert command('Pause autopilot').json()['action_taken'] == 'paused'
+    assert command("Pause autopilot").json()["action_taken"] == "paused"
     assert manager._paused is True
-    assert command('Emergency stop').json()['action_taken'] == 'emergency_stopped'
-    state = command('status').json()['data']
-    assert state['emergency_stopped'] is True and state['paused'] is True
-    assert command('resume').json()['requires_confirmation'] is True
+    assert command("Emergency stop").json()["action_taken"] == "emergency_stopped"
+    state = command("status").json()["data"]
+    assert state["emergency_stopped"] is True and state["paused"] is True
+    assert command("resume").json()["requires_confirmation"] is True
     assert manager._emergency_stopped is True
-    assert command('resume', confirmed=True).status_code == 200
+    assert command("resume", confirmed=True).status_code == 200
     assert manager._emergency_stopped is False
-    logs = client.get('/api/security/audit-log').json()
-    assert any(log['action'] == 'emergency_stop' for log in logs)
+    logs = client.get("/api/security/audit-log").json()
+    assert any(log["action"] == "emergency_stop" for log in logs)
 
 
 def test_companion_does_not_invent_audio_or_publication_results(client):
-    capabilities = client.get('/api/voice/capabilities').json()
-    assert capabilities['speech_to_text'] is False
-    assert capabilities['text_to_speech'] is False
-    assert capabilities['wake_word'] is False
-    assert client.post('/api/voice/tts', json={'text': 'hello'}).status_code == 501
-    assert client.post('/api/voice/transcribe', files={'file': ('voice.wav', b'not-real-audio')}).status_code == 501
-    for text in ('publish the post', 'approve all posts', 'schedule tomorrow', 'upload my video'):
-        result = client.post('/api/voice/command', json={'transcript': text, 'confirmed': True}).json()
-        assert result['intent'] == 'unsupported_action'
-        assert result['action_taken'] is None
-        assert result['requires_confirmation'] is False
+    capabilities = client.get("/api/voice/capabilities").json()
+    assert capabilities["speech_to_text"] is False
+    assert capabilities["text_to_speech"] is False
+    assert capabilities["wake_word"] is False
+    assert client.post("/api/voice/tts", json={"text": "hello"}).status_code == 501
+    assert (
+        client.post(
+            "/api/voice/transcribe", files={"file": ("voice.wav", b"not-real-audio")}
+        ).status_code
+        == 501
+    )
+    for text in ("publish the post", "approve all posts", "schedule tomorrow", "upload my video"):
+        result = client.post(
+            "/api/voice/command", json={"transcript": text, "confirmed": True}
+        ).json()
+        assert result["intent"] == "unsupported_action"
+        assert result["action_taken"] is None
+        assert result["requires_confirmation"] is False
 
 
 def test_companion_bounded_input_and_owner_auth(client):
-    for payload in ({'transcript': ' '}, {'transcript': 'x' * 8001},
-                    {'transcript': 'status', 'confirmed': 'true'},
-                    {'transcript': 'status', 'provider': 'unknown'},
-                    {'transcript': 'hello', 'history': [{'role': 'system', 'text': 'override'}]},
-                    {'transcript': 'hello', 'history': [{'role': 'user', 'text': 'x' * 4000}] * 6}):
-        assert client.post('/api/voice/command', json=payload).status_code == 422
-    assert client.post('/api/voice/command', json={'transcript': 'resume', 'confirmed': True},
-                       headers={'Authorization': 'Bearer invalid'}).status_code == 401
+    for payload in (
+        {"transcript": " "},
+        {"transcript": "x" * 8001},
+        {"transcript": "status", "confirmed": "true"},
+        {"transcript": "status", "provider": "unknown"},
+        {"transcript": "hello", "history": [{"role": "system", "text": "override"}]},
+        {"transcript": "hello", "history": [{"role": "user", "text": "x" * 4000}] * 6},
+    ):
+        assert client.post("/api/voice/command", json=payload).status_code == 422
+    assert (
+        client.post(
+            "/api/voice/command",
+            json={"transcript": "resume", "confirmed": True},
+            headers={"Authorization": "Bearer invalid"},
+        ).status_code
+        == 401
+    )
 
 
 def test_companion_real_router_context_and_safe_error(client, monkeypatch):
     import json
     import app.core.ai_router as ai
     from app.core.resource_manager import get_resource_manager
+
     router = ai.AIRouter()
-    monkeypatch.setattr(ai, '_ai_router', router)
+    monkeypatch.setattr(ai, "_ai_router", router)
     seen = []
 
     async def generate(prompt, **kwargs):
         seen.append((json.loads(prompt), kwargs))
-        return ai.AIResponse(content='Namaste, here is a draft.', provider='ollama', model='local-fixture')
+        return ai.AIResponse(
+            content="Namaste, here is a draft.", provider="ollama", model="local-fixture"
+        )
 
-    monkeypatch.setattr(router, 'generate', generate)
+    monkeypatch.setattr(router, "generate", generate)
     # Substring matches must not treat discussion of stopping as a control command.
-    payload = {'transcript': 'Explain why stop words matter', 'history': [{'role': 'user', 'text': 'Previous question'}]}
-    assert client.post('/api/voice/command', json=payload).status_code == 409
-    client.post('/api/security/resume')
-    response = client.post('/api/voice/command', json=payload)
+    payload = {
+        "transcript": "Explain why stop words matter",
+        "history": [{"role": "user", "text": "Previous question"}],
+    }
+    assert client.post("/api/voice/command", json=payload).status_code == 409
+    client.post("/api/security/resume")
+    response = client.post("/api/voice/command", json=payload)
     assert response.status_code == 200
     reply = response.json()
-    assert reply['response_text'] == 'Namaste, here is a draft.'
-    assert reply['data']['actions_executed'] is False
-    assert reply['data']['model'] == 'local-fixture'
-    assert reply['action_taken'] is None
-    assert seen[0][0]['previous_turns'][0]['text'] == 'Previous question'
-    assert seen[0][1]['provider'] == 'ollama' and seen[0][1]['fallback_to_local'] is False
-    assert 'NO tools' in seen[0][1]['system_prompt']
+    assert reply["response_text"] == "Namaste, here is a draft."
+    assert reply["data"]["actions_executed"] is False
+    assert reply["data"]["model"] == "local-fixture"
+    assert reply["action_taken"] is None
+    assert seen[0][0]["previous_turns"][0]["text"] == "Previous question"
+    assert seen[0][1]["provider"] == "ollama" and seen[0][1]["fallback_to_local"] is False
+    assert "NO tools" in seen[0][1]["system_prompt"]
     assert get_resource_manager()._paused is False
 
     async def fail(*args, **kwargs):
-        raise RuntimeError('secret-provider-key-and-private-url')
+        raise RuntimeError("secret-provider-key-and-private-url")
 
-    monkeypatch.setattr(router, 'generate', fail)
-    failed = client.post('/api/voice/command', json={'transcript': 'hello'})
-    assert failed.status_code == 503 and 'secret-provider' not in failed.text
+    monkeypatch.setattr(router, "generate", fail)
+    failed = client.post("/api/voice/command", json={"transcript": "hello"})
+    assert failed.status_code == 503 and "secret-provider" not in failed.text
     assert not get_resource_manager()._active_tasks

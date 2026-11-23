@@ -1,5 +1,7 @@
 # Text companion and audio status
 
+> **23 November C037 update:** Follow [Chat, Voice Chat, social API and Telegram setup](CHAT_SOCIAL_TELEGRAM_SETUP.md) for current behavior. The earlier checkpoint descriptions below are historical where they say cloud execution, official connections or Telegram are unavailable. Current live use still needs owner credentials; fixture evidence is not a live result.
+
 The Voice navigation opens **Javo companion**. It contains a real, authenticated
 text interface, bounded model requests and audited runtime controls. Old sample
 conversations, fake Whisper readiness, empty WAV output and fabricated command

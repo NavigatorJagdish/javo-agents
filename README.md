@@ -12,8 +12,11 @@ Local-first, privacy-preserving multi-agent automation platform for creators, so
 
 This is an unfinished development build. [Draft PR #5](https://github.com/NavigatorJagdish/javo-agents/pull/5)
 contains authenticated controls, durable pause/stop, reviewed content approval,
-timed simulation receipts and encrypted snapshots. Live social posting remains
-disabled. Windows CI has verified the standalone runtime, packaged app and
+timed simulation receipts and encrypted snapshots. The C037 increment adds
+cloud text chat, separate Voice Chat/Voice Studio, a paired Telegram bot and
+reviewed official API publishing for Facebook Pages, Instagram Professional and YouTube.
+See [current setup and verification boundaries](docs/CHAT_SOCIAL_TELEGRAM_SETUP.md).
+Real accounts still require owner credentials and platform permissions. Windows CI has verified the standalone runtime, packaged app and
 NSIS install/uninstall/reinstall using an isolated QA profile at earlier checkpoints.
 A fresh-install crash was corrected by updating the builder to 26.9.0; later
 Windows checks passed the full install/uninstall/reinstall cycle. This is not a
@@ -23,8 +26,8 @@ Provider models, enabled state, defaults and credentials now share encrypted
 persistence between Settings and the AI router. Windows uses current-user
 key protection; other platforms require a retained encryption secret. See
 [provider configuration and recovery boundaries](docs/PROVIDER_CONFIGURATION.md).
-Positive budget increases remain blocked pending verified pricing and explicit
-paid activation; saved usage accounting alone does not authorize spending.
+Cloud requests require explicit saved activation, positive limits and a model
+in the current reviewed price catalog. Saving a key/budget alone does not enable spending.
 The [text companion](docs/COMPANION.md) now uses real runtime controls and configured AI
 with bounded context and cancellation. The [voice and creation studio](docs/CREATOR_AND_INTEGRATIONS.md)
 adds local Kokoro/Whisper speech, original effects and reviewed optional media-service integration.
@@ -37,13 +40,14 @@ See the [current delivery review, remaining work and improvements](docs/CURRENT_
 for the complete acceptance boundaries and prioritized next work.
 The [Accounts screen](docs/SOCIAL_ACCOUNTS.md) saves real account/brand records
 and protects legacy credentials using account-bound encrypted storage. Stored
-credentials remain unverified; official platform sign-in is unavailable.
+legacy credentials remain unverified. The three supported official adapters verify
+app identity, account ownership and publishing permissions before connecting.
 The [setup guide](docs/SETUP_GUIDE.md) uses measured hardware/service status,
-saved provider forms and an explicit loopback model-list check. It no longer
-certifies unavailable audio, Telegram or platform connections.
+cloud provider forms and deliberate account/voice setup. Availability checks
+do not certify generation, live delivery or physical microphone quality.
 The [workflow editor](docs/WORKFLOWS.md) saves graphs with revision history,
-conflict recovery and reviewed manual local-text runs. Supported paths use
-Trigger, local AI Prompt, Delay, Condition, Approval and End. Conditions choose
+conflict recovery and reviewed manual text runs. New templates use OpenAI/Gemini; legacy explicit
+local graphs retain their provider. Supported paths use Trigger, AI Prompt, Delay, Condition, Approval and End. Conditions choose
 one branch; saved owner checkpoints release the worker and continue after review
 without replaying completed model calls. Other catalog nodes remain save-only.
 See [best use and reproduced bug fixes](docs/BEST_USE_AND_BUG_REVIEW.md).
@@ -51,7 +55,7 @@ External tools use [scoped reviewed integrations](docs/CREATOR_AND_INTEGRATIONS.
 and original [n8n workflow templates](docs/N8N_WORKFLOWS.md). Catalog entries are
 not activated runtimes. See the [license boundary](docs/THIRD_PARTY_BOUNDARY.md)
 and [current defensive review](docs/security/SECURITY_REVIEW_20261120.md).
-Android, full workflows/analytics, official live connectors and complete
+Android, full workflows/analytics, additional live connectors, live timers and complete
 specialist functionality remain under development. See [evidence](docs/REBUILD_STATUS.md).
 
 ## Architecture

@@ -14,6 +14,7 @@ AI_FIELDS = {
     "ai_daily_budget",
     "ai_monthly_budget",
     "max_tokens_per_request",
+    "cloud_execution_authorized",
 }
 
 
@@ -27,7 +28,7 @@ def effective() -> dict:
     saved = vault().read()
     providers = {
         "ollama": {
-            "enabled": True,
+            "enabled": False,
             "model": s.ollama_default_model,
             "base_url": s.ollama_base_url,
             "api_key": None,
@@ -47,7 +48,7 @@ def effective() -> dict:
     }
     for name in PROVIDERS:
         providers[name].update(saved["providers"].get(name, {}))
-    settings = {name: getattr(s, name) for name in AI_FIELDS}
+    settings = {name: getattr(s, name, False) for name in AI_FIELDS}
     settings.update(saved["settings"])
     return {"providers": providers, "settings": settings}
 
@@ -131,16 +132,23 @@ def update_provider(name: str, patch: dict) -> list[dict]:
 
 def update_ai_settings(patch: dict) -> dict:
     if set(patch) - AI_FIELDS:
-        raise ValueError("Only AI defaults and zero budgets can be edited in this build")
+        raise ValueError("Only AI defaults and budgets can be edited here")
     if "default_ai_provider" in patch and patch["default_ai_provider"] not in PROVIDERS:
         raise ValueError("Unknown default AI provider")
     if "max_tokens_per_request" in patch and not 1 <= patch["max_tokens_per_request"] <= 32768:
         raise ValueError("Max tokens must be between 1 and 32768")
     for name in ("ai_daily_budget", "ai_monthly_budget"):
-        if name in patch and patch[name] != 0:
-            raise ValueError(
-                "Paid budget changes require verified prices and explicit spending authorization; keep budgets zero"
-            )
+        if name in patch and (
+            isinstance(patch[name], bool)
+            or not isinstance(patch[name], (int, float))
+            or not 0 <= patch[name] <= 10000
+        ):
+            raise ValueError("Budget must be finite and between zero and10000USD")
+    if (
+        "cloud_execution_authorized" in patch
+        and type(patch["cloud_execution_authorized"]) is not bool
+    ):
+        raise ValueError("Cloud activation requires an explicit boolean choice")
     vault().update(lambda document: document["settings"].update(patch))
     return effective()["settings"]
 

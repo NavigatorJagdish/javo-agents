@@ -47,9 +47,9 @@ export interface AccountDto {
   platform: AccountPlatform;
   username: string;
   display_name: string | null;
-  status: 'disconnected';
-  connection_verified: false;
-  credential_state: 'none' | 'saved_unverified' | 'legacy_unprotected' | 'unavailable';
+  status: 'disconnected'|'connected'|'expired'|'error';
+  connection_verified: boolean;
+  credential_state: 'official_grant_saved' | 'none' | 'saved_unverified' | 'legacy_unprotected' | 'unavailable';
   has_saved_credentials: boolean | null;
   credentials_protection: string;
   has_refresh_token: boolean | null;

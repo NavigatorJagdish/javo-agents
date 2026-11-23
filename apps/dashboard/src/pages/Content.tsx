@@ -19,6 +19,8 @@ export function Content() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [busy, setBusy] = useState(false);
+  const [publishMode,setPublishMode]=useState<'mock'|'live'>('mock');
+  const [mediaUrl,setMediaUrl]=useState(''),[visibility,setVisibility]=useState('private'),[madeForKids,setMadeForKids]=useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const assets = useQuery({ queryKey: ['content'], queryFn: () => apiRequest<Asset[]>('/api/content/'), retry: false });
@@ -46,14 +48,14 @@ export function Content() {
     await act(async () => {
       const date = new Date(when + ':00+05:30');
       if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) throw new Error('Choose a future date and time in India Standard Time.');
-      await apiRequest('/api/content/schedule', { method: 'POST', body: { asset_id: asset, account_id: account, caption, scheduled_at: date.toISOString() } });
+      await apiRequest('/api/content/schedule', { method: 'POST', body: { asset_id: asset, account_id: account, caption, scheduled_at: date.toISOString(),platform_options:{...(mediaUrl?{public_media_url:mediaUrl}:{}),privacyStatus:visibility,madeForKids} } });
       await qc.invalidateQueries({ queryKey: ['schedules'] });
       setNotice('Schedule saved. Review and approve separately, then explicitly arm timed simulation or simulate now.');
     });
   }
   return <section className="space-y-6 text-slate-900 dark:text-slate-100">
     <h1 className="text-3xl font-semibold">Content workflow</h1>
-    <p>Import local files, prepare a schedule and review the exact content before simulating dispatch. No social post will be sent.</p>
+    <p>Import files and review exact content/destination. Simulation is the default. Officially connected Facebook Pages, Instagram Professional and YouTube can be explicitly approved and posted through their APIs.</p>
     {error && <p role="alert" className="border border-red-500 rounded p-3">{error}</p>}
     {notice && <p role="status" className="border border-cyan-600 rounded p-3">{notice}</p>}
     {(assets.isError || accounts.isError || schedules.isError || timers.isError) && <p role="alert">Runtime data unavailable. Reconnect and refresh; no demo records are substituted.</p>}
@@ -75,10 +77,14 @@ export function Content() {
       })}>Add local simulation destination</button>
       <label className="block">Caption<textarea className={inputStyle} value={caption} onChange={e => setCaption(e.target.value)} /></label>
       <label className="block">Planned time — IST (UTC+05:30)<input className={inputStyle} type="datetime-local" required value={when} onChange={e => setWhen(e.target.value)} /></label>
+      <label className="block">Public HTTPS media URL (required for Instagram)<input aria-label="Public media URL" type="url" className={inputStyle} value={mediaUrl} onChange={e=>setMediaUrl(e.target.value)}/></label>
+      <p className="text-xs">Meta fetches this URL directly. Javo does not publish local files to the internet automatically.</p>
+      <label className="block">YouTube visibility<select aria-label="YouTube visibility" className={inputStyle} value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="private">Private</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></label>
+      <label className="flex gap-2"><input type="checkbox" checked={madeForKids} onChange={e=>setMadeForKids(e.target.checked)}/>This YouTube video is made for kids</label>
       <button className={buttonStyle} disabled={busy || !asset || !account}>Save schedule</button>
     </form>
     <section className="space-y-3 rounded-xl border border-slate-400 p-5">
-      <h2 className="text-xl font-semibold">3. Review and simulate</h2>
+      <h2 className="text-xl font-semibold">3. Review and publish or simulate</h2>
       {schedules.data?.length === 0 && <p>No schedules yet.</p>}
       {schedules.data?.map(item => <article key={item.id} className="border-b border-slate-500 py-3 space-y-2">
         <p className="break-all">{item.id} · {item.status}</p><p>{item.caption || '(No caption)'}</p>
@@ -92,21 +98,23 @@ export function Content() {
           })}>Cancel timer</button>}
         </div>)}
         <div className="flex flex-wrap gap-2">
-          <button disabled={busy} className={buttonStyle} onClick={() => act(async () => { setReceipt(null); setPreview(await apiRequest<Preview>('/api/content/schedule/' + item.id + '/preview')); })}>Review preview</button>
+          <button disabled={busy} className={buttonStyle} onClick={() => act(async () => { setPublishMode('mock'); setReceipt(null); setPreview(await apiRequest<Preview>('/api/content/schedule/' + item.id + '/preview')); })}>Review preview</button>
           <button disabled={busy} className={buttonStyle} onClick={() => act(async () => { setReceipt(await apiRequest<Receipt>('/api/content/schedule/' + item.id + '/receipt')); })}>Load saved receipt</button>
         </div>
       </article>)}
       {preview && <article className="rounded border border-cyan-600 p-4 space-y-3">
         <h3 className="text-lg font-semibold">Exact review snapshot</h3>
+        <label className="block">Dispatch mode<select aria-label="Publication mode" className={inputStyle} value={publishMode} onChange={e=>setPublishMode(e.target.value as 'mock'|'live')}><option value="mock">Simulation only</option><option value="live">Real official API publication</option></select></label>
+        {publishMode==='live'&&<p className="text-sm text-amber-600 dark:text-amber-300">This can send the reviewed content to the connected platform. Publish now is immediate, even if a future planning time was saved. Review account, media, caption and visibility. Live automatic timers are not enabled here.</p>}
         <pre className="whitespace-pre-wrap break-all text-sm">{JSON.stringify(preview.snapshot, null, 2)}</pre>
         <button disabled={busy} className={buttonStyle} onClick={() => act(async () => {
-          await apiRequest('/api/content/schedule/' + preview.schedule_id + '/approve', { method: 'POST', body: { mode: 'mock', fingerprint: preview.fingerprint } });
-          await qc.invalidateQueries({ queryKey: ['schedules'] }); setNotice('This exact snapshot is approved for simulation. Arm its timer or simulate now.');
-        })}>Approve this snapshot for simulation</button>
+          await apiRequest('/api/content/schedule/' + preview.schedule_id + '/approve', { method: 'POST', body: { mode: publishMode, fingerprint: preview.fingerprint } });
+          await qc.invalidateQueries({ queryKey: ['schedules'] }); setNotice(publishMode==='mock'?'This exact snapshot is approved for simulation. Arm its timer or simulate now.':'This exact snapshot is approved for an official API publication. Publish now only when ready.');
+        })}>{publishMode==='mock'?'Approve this snapshot for simulation':'Approve this exact snapshot for API publication'}</button>
         <button disabled={busy} className={buttonStyle} onClick={() => act(async () => {
-          setReceipt(await apiRequest<Receipt>('/api/content/schedule/' + preview.schedule_id + '/publish', { method: 'POST' }));
+          setReceipt(await apiRequest<Receipt>('/api/content/schedule/' + preview.schedule_id + '/publish', { method: 'POST',body:{mode:publishMode,fingerprint:preview.fingerprint} }));
           await qc.invalidateQueries({ queryKey: ['schedules'] });
-        })}>Simulate now</button>
+        })}>{publishMode==='mock'?'Simulate now':'Publish reviewed content now'}</button>
         <button disabled={busy} className={buttonStyle} onClick={() => act(async () => {
           await apiRequest('/api/content/schedule/' + preview.schedule_id + '/timer', { method: 'POST', body: { fingerprint: preview.fingerprint } });
           await qc.invalidateQueries({ queryKey: ['content-timers'] });

@@ -17,7 +17,13 @@ from app.config import get_settings
 from app.core.local_identity import LOCAL_OWNER, OWNER_IDS, ensure_local_owner
 from app.database import get_session
 from app.models.account import SocialAccount
-from app.services.publishing import approve_schedule, dispatch_schedule, load_snapshot, receipt, fingerprint_payload
+from app.services.publishing import (
+    approve_schedule,
+    dispatch_schedule,
+    load_snapshot,
+    receipt,
+    fingerprint_payload,
+)
 from app.models.content import (
     AssetStatus,
     AssetType,
@@ -92,6 +98,11 @@ class ApprovalRequest(BaseModel):
 
 class TimerRequest(BaseModel):
     fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class DispatchRequest(BaseModel):
+    mode: Literal["mock", "live"] = "mock"
+    fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class ScheduleResponse(BaseModel):
@@ -195,11 +206,14 @@ async def upload_content(
     dest_path = upload_dir / f"{asset_id}_{original_name}"
     size = 0
     try:
-        with dest_path.open('xb') as destination:
+        with dest_path.open("xb") as destination:
             while chunk := await file.read(65536):
                 size += len(chunk)
                 if size > 64 * 1024 * 1024:
-                    raise HTTPException(413, 'Upload exceeds64MiB. Import a larger local file through its content folder instead.')
+                    raise HTTPException(
+                        413,
+                        "Upload exceeds64MiB. Import a larger local file through its content folder instead.",
+                    )
                 destination.write(chunk)
     except BaseException:
         dest_path.unlink(missing_ok=True)
@@ -339,46 +353,75 @@ async def list_schedules(
 @router.get("/schedule/{schedule_id}/preview")
 async def preview_schedule(schedule_id: str, session: AsyncSession = Depends(get_session)) -> dict:
     schedule, snapshot = await load_snapshot(session, schedule_id)
-    return {"schedule_id": schedule.id, "status": schedule.status, "snapshot": snapshot, "fingerprint": fingerprint_payload(snapshot)}
+    return {
+        "schedule_id": schedule.id,
+        "status": schedule.status,
+        "snapshot": snapshot,
+        "fingerprint": fingerprint_payload(snapshot),
+    }
 
 
 @router.get("/timers")
 async def list_timers(session: AsyncSession = Depends(get_session)) -> list[dict]:
-    timers = (await session.execute(select(PublicationTimer).order_by(
-        PublicationTimer.due_at.desc()).limit(200))).scalars().all()
+    timers = (
+        (
+            await session.execute(
+                select(PublicationTimer).order_by(PublicationTimer.due_at.desc()).limit(200)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return [timer_receipt(timer) for timer in timers]
 
 
 @router.post("/schedule/{schedule_id}/timer")
-async def arm_content_timer(schedule_id: str, body: TimerRequest,
-                            session: AsyncSession = Depends(get_session)) -> dict:
+async def arm_content_timer(
+    schedule_id: str, body: TimerRequest, session: AsyncSession = Depends(get_session)
+) -> dict:
     return await arm_timer(session, schedule_id, body.fingerprint)
 
 
 @router.delete("/schedule/{schedule_id}/timer")
-async def cancel_content_timer(schedule_id: str, session: AsyncSession = Depends(get_session)) -> dict:
+async def cancel_content_timer(
+    schedule_id: str, session: AsyncSession = Depends(get_session)
+) -> dict:
     return await cancel_timer(session, schedule_id)
 
 
 @router.get("/schedule/{schedule_id}/receipt")
-async def publication_receipt(schedule_id: str, session: AsyncSession = Depends(get_session)) -> dict:
-    attempt = (await session.execute(select(PublicationAttempt).where(
-        PublicationAttempt.schedule_id == schedule_id))).scalar_one_or_none()
+async def publication_receipt(
+    schedule_id: str, session: AsyncSession = Depends(get_session)
+) -> dict:
+    attempt = (
+        await session.execute(
+            select(PublicationAttempt).where(PublicationAttempt.schedule_id == schedule_id)
+        )
+    ).scalar_one_or_none()
     if attempt is None:
         raise HTTPException(404, "No dispatch receipt recorded")
     return receipt(attempt)
 
 
 @router.post("/schedule/{schedule_id}/approve")
-async def approve_content(schedule_id: str, body: ApprovalRequest,
-                          session: AsyncSession = Depends(get_session)) -> dict:
+async def approve_content(
+    schedule_id: str, body: ApprovalRequest, session: AsyncSession = Depends(get_session)
+) -> dict:
     return await approve_schedule(session, schedule_id, body.mode, "local-owner", body.fingerprint)
 
 
 @router.post("/schedule/{schedule_id}/publish", response_model=PublishResponse)
-async def publish_scheduled_content(schedule_id: str,
-                                    session: AsyncSession = Depends(get_session)) -> dict:
-    return await dispatch_schedule(session, schedule_id)
+async def publish_scheduled_content(
+    schedule_id: str,
+    body: DispatchRequest | None = None,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    return await dispatch_schedule(
+        session,
+        schedule_id,
+        expected_mode=body.mode if body else "mock",
+        expected_fingerprint=body.fingerprint if body else None,
+    )
 
 
 @router.get("/{asset_id}", response_model=ContentAssetResponse)

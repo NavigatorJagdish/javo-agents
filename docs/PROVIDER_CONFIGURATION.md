@@ -1,5 +1,7 @@
 # Persisted provider configuration
 
+> **23 November C037 update:** Follow [Chat, Voice Chat, social API and Telegram setup](CHAT_SOCIAL_TELEGRAM_SETUP.md) for current behavior. The earlier checkpoint descriptions below are historical where they say cloud execution, official connections or Telegram are unavailable. Current live use still needs owner credentials; fixture evidence is not a live result.
+
 Owner-authenticated Settings can save a provider model/endpoint, enabled state,
 replacement key, default provider and maximum requested output tokens. A save
 does not contact a model or test the provider. Blank replacement-key input

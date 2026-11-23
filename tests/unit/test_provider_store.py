@@ -19,8 +19,13 @@ SECRET = "synthetic-master-key-for-tests-" * 2
 
 @pytest.fixture
 def configured(tmp_path, monkeypatch):
-    settings = Settings(provider_config_path=str(tmp_path / "providers.enc"), encryption_key=SECRET)
+    settings = Settings(
+        default_ai_provider="ollama",
+        provider_config_path=str(tmp_path / "providers.enc"),
+        encryption_key=SECRET,
+    )
     monkeypatch.setattr(providers, "get_settings", lambda: settings)
+    providers.update_provider("ollama", {"enabled": True})
     return settings
 
 
@@ -158,9 +163,10 @@ def test_metadata_redacts_key_and_explicit_removal_overrides_environment(configu
     ],
 )
 def test_invalid_provider_fields_cannot_modify_vault(configured, name, patch):
+    before = Path(configured.provider_config_path).read_bytes()
     with pytest.raises(ValueError):
         providers.update_provider(name, patch)
-    assert not Path(configured.provider_config_path).exists()
+    assert Path(configured.provider_config_path).read_bytes() == before
 
 
 def test_default_model_and_zero_budget_persist(configured):
@@ -172,10 +178,9 @@ def test_default_model_and_zero_budget_persist(configured):
     )
     assert providers.effective()["providers"]["ollama"]["model"] == "local-model:small"
     assert providers.effective()["settings"]["max_tokens_per_request"] == 512
-    before = Path(configured.provider_config_path).read_bytes()
-    with pytest.raises(ValueError, match="Paid budget"):
-        providers.update_ai_settings({"ai_daily_budget": 5})
-    assert Path(configured.provider_config_path).read_bytes() == before
+    providers.update_ai_settings({"ai_daily_budget": 5})
+    assert providers.effective()["settings"]["ai_daily_budget"] == 5
+    assert providers.effective()["settings"]["cloud_execution_authorized"] is False
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows uses its OS-backed current-user key")

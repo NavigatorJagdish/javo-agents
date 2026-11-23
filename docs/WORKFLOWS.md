@@ -1,5 +1,7 @@
 # Saved workflows and reviewed local drafting — 20 November 2026
 
+> **23 November C037 update:** Follow [Chat, Voice Chat, social API and Telegram setup](CHAT_SOCIAL_TELEGRAM_SETUP.md) for current behavior. The earlier checkpoint descriptions below are historical where they say cloud execution, official connections or Telegram are unavailable. Current live use still needs owner credentials; fixture evidence is not a live result.
+
 Workflows now saves/reopens real graphs, keeps definition revisions and runs a
 bounded subset through an actual durable worker. Conditions and mid-run owner
 review now execute. Automatic triggers, social publishing, notifications and

@@ -120,7 +120,8 @@ class ResourceManager:
             disk_percent=disk.percent,
             disk_free_gb=round(disk.free / (1024 * 1024 * 1024), 2),
             active_tasks=len(self._active_tasks),
-            queued_tasks=len(self._pending_ids) - len(self._active_tasks),
+            queued_tasks=len(self._pending_ids - self._active_tasks)
+            + len(getattr(self, "_interactive_pending", set()) - self._active_tasks),
             loaded_models=list(self._loaded_models),
         )
 
@@ -133,12 +134,54 @@ class ResourceManager:
         metrics = self.get_metrics()
         if metrics.cpu_percent > settings.cpu_limit_percent:
             return False, f"CPU usage too high ({metrics.cpu_percent:.1f}%)"
-        if (metrics.memory_percent > settings.memory_limit_percent
-                or metrics.memory_available_mb < self.profile.memory_headroom_mb):
+        if (
+            metrics.memory_percent > settings.memory_limit_percent
+            or metrics.memory_available_mb < self.profile.memory_headroom_mb
+        ):
             return False, "Insufficient RAM headroom"
         if self._queue.full():
             return False, "Execution queue is full"
         return True, "OK"
+
+    async def run_interactive(
+        self, task_id: str, coro_factory: Callable[[], Awaitable[Any]]
+    ) -> Any:
+        """Bound lightweight cloud chat independently from paused automation.
+
+        Emergency stop/shutdown still cancel the registered operation. This is
+        not admission for local inference, media, publishing or autonomous jobs.
+        """
+        if self._emergency_stopped or self._closing:
+            raise WorkAdmissionRefused("Interactive chat is stopped")
+        if self.get_metrics().memory_available_mb < 128:
+            raise WorkAdmissionRefused("Not enough memory for an API request")
+        if not hasattr(self, "_interactive_pending"):
+            self._interactive_pending = set()
+            self._interactive_slot = asyncio.Semaphore(1)
+        if len(self._interactive_pending) >= 3 or task_id in self._interactive_pending:
+            raise WorkAdmissionRefused("Interactive queue is full")
+        self._interactive_pending.add(task_id)
+        execution = None
+        try:
+            async with self._interactive_slot:
+                if self._emergency_stopped or self._closing:
+                    raise WorkAdmissionRefused("Interactive chat is stopped")
+                if self.get_metrics().memory_available_mb < 128:
+                    raise WorkAdmissionRefused("Not enough memory for an API request")
+                execution = asyncio.create_task(coro_factory())
+                self._executions[task_id] = execution
+                self._active_tasks.add(task_id)
+                result = await execution
+                if self._emergency_stopped or self._closing:
+                    raise RuntimeError("Interactive response stopped")
+                return result
+        finally:
+            if execution and not execution.done():
+                execution.cancel()
+                await asyncio.gather(execution, return_exceptions=True)
+            self._executions.pop(task_id, None)
+            self._active_tasks.discard(task_id)
+            self._interactive_pending.discard(task_id)
 
     async def submit_task(self, task_id: str, coro_factory: Callable[[], Awaitable[Any]]) -> Any:
         if not task_id or task_id in self._pending_ids:
@@ -217,7 +260,9 @@ class ResourceManager:
         url = f"{settings.ollama_base_url.rstrip('/')}/api/generate"
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
-                res = await client.post(url, json={"model": model_name, "keep_alive": "10m", "stream": False})
+                res = await client.post(
+                    url, json={"model": model_name, "keep_alive": "10m", "stream": False}
+                )
                 res.raise_for_status()
             self._loaded_models[model_name] = datetime.now(timezone.utc)
             return {"status": "loaded", "model": model_name}

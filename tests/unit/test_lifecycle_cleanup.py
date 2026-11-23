@@ -28,16 +28,83 @@ def complete(coro):
             "timer_start",
             ["timer_stop", "watcher_stop", "scheduler_stop", "worker_stop", "db_close"],
         ),
-        ("agent_start", ["agent_stop", "timer_stop", "watcher_stop", "scheduler_stop", "worker_stop", "db_close"]),
-        ("agent_stop", ["agent_stop", "timer_stop", "watcher_stop", "scheduler_stop", "worker_stop", "db_close"]),
-        ("timer_stop", ["agent_stop", "timer_stop", "watcher_stop", "scheduler_stop", "worker_stop", "db_close"]),
+        (
+            "agent_start",
+            [
+                "agent_stop",
+                "timer_stop",
+                "watcher_stop",
+                "scheduler_stop",
+                "worker_stop",
+                "db_close",
+            ],
+        ),
+        (
+            "agent_stop",
+            [
+                "agent_stop",
+                "timer_stop",
+                "watcher_stop",
+                "scheduler_stop",
+                "worker_stop",
+                "db_close",
+            ],
+        ),
+        (
+            "timer_stop",
+            [
+                "agent_stop",
+                "timer_stop",
+                "watcher_stop",
+                "scheduler_stop",
+                "worker_stop",
+                "db_close",
+            ],
+        ),
         (
             "watcher_stop",
-            ["agent_stop", "timer_stop", "watcher_stop", "scheduler_stop", "worker_stop", "db_close"],
+            [
+                "agent_stop",
+                "timer_stop",
+                "watcher_stop",
+                "scheduler_stop",
+                "worker_stop",
+                "db_close",
+            ],
         ),
-        ("workflow_start", ["agent_stop", "timer_stop", "watcher_stop", "scheduler_stop", "worker_stop", "db_close"]),
-        ("workflow_stop", ["agent_stop", "timer_stop", "watcher_stop", "scheduler_stop", "worker_stop", "db_close"]),
-        (None, ["agent_stop", "timer_stop", "watcher_stop", "scheduler_stop", "worker_stop", "db_close"]),
+        (
+            "workflow_start",
+            [
+                "agent_stop",
+                "timer_stop",
+                "watcher_stop",
+                "scheduler_stop",
+                "worker_stop",
+                "db_close",
+            ],
+        ),
+        (
+            "workflow_stop",
+            [
+                "agent_stop",
+                "timer_stop",
+                "watcher_stop",
+                "scheduler_stop",
+                "worker_stop",
+                "db_close",
+            ],
+        ),
+        (
+            None,
+            [
+                "agent_stop",
+                "timer_stop",
+                "watcher_stop",
+                "scheduler_stop",
+                "worker_stop",
+                "db_close",
+            ],
+        ),
     ],
 )
 def test_partial_start_and_cleanup_failures_release_resources(monkeypatch, failure, expected):
@@ -62,7 +129,7 @@ def test_partial_start_and_cleanup_failures_release_resources(monkeypatch, failu
     monkeypatch.setattr(main, "_ensure_directories", lambda: None)
     monkeypatch.setattr(main, "init_engine", sync("db_start"))
     monkeypatch.setattr(main, "create_tables", asynchronous("tables"))
-    monkeypatch.setattr(main, 'migrate_legacy_credentials', asynchronous('credential_migration'))
+    monkeypatch.setattr(main, "migrate_legacy_credentials", asynchronous("credential_migration"))
     monkeypatch.setattr(main, "_seed_agents", asynchronous("seed"))
     monkeypatch.setattr(main, "close_db", asynchronous("db_close"))
     monkeypatch.setattr(
@@ -90,10 +157,34 @@ def test_partial_start_and_cleanup_failures_release_resources(monkeypatch, failu
         "timed_worker",
         SimpleNamespace(start=asynchronous("timer_start"), stop=asynchronous("timer_stop")),
     )
-    monkeypatch.setattr(main, 'agent_worker', SimpleNamespace(start=asynchronous('agent_start'), stop=asynchronous('agent_stop')))
-    monkeypatch.setattr(main, 'workflow_worker', SimpleNamespace(start=asynchronous('workflow_start'), stop=asynchronous('workflow_stop')))
-    if failure in {None, 'agent_stop', 'timer_stop', 'watcher_stop', 'workflow_start', 'workflow_stop'}:
-        expected = ['workflow_stop', *expected]
+    monkeypatch.setattr(
+        main,
+        "agent_worker",
+        SimpleNamespace(start=asynchronous("agent_start"), stop=asynchronous("agent_stop")),
+    )
+    monkeypatch.setattr(
+        main,
+        "workflow_worker",
+        SimpleNamespace(start=asynchronous("workflow_start"), stop=asynchronous("workflow_stop")),
+    )
+    if failure in {
+        None,
+        "agent_stop",
+        "timer_stop",
+        "watcher_stop",
+        "workflow_start",
+        "workflow_stop",
+    }:
+        expected = ["workflow_stop", *expected]
+    import app.services.telegram_bot as telegram
+
+    monkeypatch.setattr(
+        telegram,
+        "worker",
+        SimpleNamespace(start=asynchronous("telegram_start"), stop=asynchronous("telegram_stop")),
+    )
+    if failure in {None, "agent_stop", "timer_stop", "watcher_stop", "workflow_stop"}:
+        expected = ["telegram_stop", *expected]
     context = main.lifespan(None)
     if failure and failure not in {"watcher_stop", "timer_stop", "agent_stop", "workflow_stop"}:
         with pytest.raises(RuntimeError, match=failure):

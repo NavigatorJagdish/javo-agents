@@ -1,0 +1,433 @@
+"""Real authenticated routes/SQL/vaults/workers with synthetic official HTTP APIs."""
+
+import time
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+import pytest
+
+
+@pytest.fixture
+def official(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "official_fixture", Path(__file__).parents[1] / "support" / "official_services.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    service = module.OfficialServices()
+    monkeypatch.setattr(httpx, "AsyncClient", service.client)
+    return service
+
+
+def activate(client, provider="openai"):
+    assert (
+        client.put(
+            "/api/settings/ai-providers/" + provider,
+            json={
+                "enabled": True,
+                "api_key": "synthetic-official-api-key",
+                "model": "gpt-6-luna" if provider == "openai" else "gemini-2.5-flash-lite",
+            },
+        ).status_code
+        == 200
+    )
+    assert (
+        client.put(
+            "/api/settings/",
+            json={
+                "default_ai_provider": provider,
+                "cloud_execution_authorized": True,
+                "ai_daily_budget": 1,
+                "ai_monthly_budget": 10,
+            },
+        ).status_code
+        == 200
+    )
+
+
+@pytest.mark.parametrize("provider", ["openai", "gemini"])
+def test_plain_chat_works_while_automation_paused_and_never_speaks(
+    owner_runtime, official, provider
+):
+    factory, _ = owner_runtime
+    with factory() as client:
+        activate(client, provider)
+        assert client.get("/api/security/autopilot-status").json()["paused"] is True
+        first = client.post(
+            "/api/chat/message",
+            json={"transcript": "Hello, explain this idea", "provider": provider},
+        )
+        assert first.status_code == 200, first.text
+        assert first.json()["intent"] == "assistant_text"
+        assert first.json()["action_taken"] is None
+        assert all("/audio" not in path and "/tts" not in path for _, _, path in official.calls)
+        second = client.post(
+            "/api/chat/message",
+            json={
+                "transcript": "resume autopilot",
+                "history": [
+                    {"role": "user", "text": "Hello"},
+                    {"role": "assistant", "text": first.json()["response_text"]},
+                ],
+                "provider": provider,
+            },
+        )
+        assert second.status_code == 200
+        assert client.get("/api/security/autopilot-status").json()["paused"] is True
+        assert client.get("/api/settings/ai-usage").json()["total_requests"] == 2
+
+
+def test_cloud_requires_explicit_activation_budget_and_redacts_keys(owner_runtime, official):
+    factory, path = owner_runtime
+    with factory() as client:
+        activate(client)
+        assert client.post("/api/settings/ai-providers/openai/check").status_code == 200
+        before = len([x for x in official.calls if x[2].endswith("/chat/completions")])
+        assert (
+            client.put("/api/settings/", json={"cloud_execution_authorized": False}).status_code
+            == 200
+        )
+        assert client.post("/api/chat/message", json={"transcript": "hello"}).status_code == 503
+        assert len([x for x in official.calls if x[2].endswith("/chat/completions")]) == before
+        assert "synthetic-official-api-key" not in client.get("/api/settings/ai-providers").text
+        assert b"synthetic-official-api-key" not in (path.parent / "providers.enc").read_bytes()
+        assert (
+            client.put(
+                "/api/settings/", json={"cloud_execution_authorized": True, "ai_daily_budget": 0}
+            ).status_code
+            == 200
+        )
+        assert client.post("/api/chat/message", json={"transcript": "hello"}).status_code == 503
+        assert len([x for x in official.calls if x[2].endswith("/chat/completions")]) == before
+
+
+def app_and_account(client, platform):
+    body = {
+        "client_id": "synthetic-google-client" if platform == "youtube" else "12345",
+        "client_secret": "synthetic-app-secret",
+        "redirect_uri": "http://127.0.0.1:8000/oauth/return",
+    }
+    assert client.put("/api/accounts/connection-apps/" + platform, json=body).status_code == 200
+    response = client.post(
+        "/api/accounts/", json={"platform": platform, "username": "synthetic-" + platform}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def connect(client, account, platform):
+    body = {
+        "access_token": "synthetic-google-token"
+        if platform == "youtube"
+        else "synthetic-user-token",
+        "remote_id": {"youtube": "UC_SYNTHETIC", "facebook": "12345", "instagram": "9988"}[
+            platform
+        ],
+    }
+    if platform == "youtube":
+        body["refresh_token"] = "synthetic-refresh-token"
+    return client.post("/api/accounts/" + account + "/connect-token", json=body)
+
+
+@pytest.mark.parametrize("platform", ["facebook", "instagram", "youtube"])
+def test_official_connection_verifies_identity_scope_and_removal(owner_runtime, official, platform):
+    factory, path = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, platform)
+        response = connect(client, account, platform)
+        assert response.status_code == 200, response.text
+        assert response.json()["connection_verified"] is True
+        assert response.json()["status"] == "connected"
+        assert (
+            "synthetic-user-token" not in response.text
+            and "synthetic-page-token" not in response.text
+        )
+        assert client.post("/api/accounts/" + account + "/connection/check").status_code == 200
+        assert client.delete("/api/accounts/" + account + "/credentials").status_code == 200
+        assert (
+            client.get("/api/accounts/" + account + "/connection").json()["connection_verified"]
+            is False
+        )
+        assert b"synthetic-app-secret" not in (path.parent / "social-apps.enc").read_bytes()
+
+
+@pytest.mark.parametrize("bad", ["bad_scope", "bad_audience"])
+@pytest.mark.parametrize("platform", ["facebook", "instagram", "youtube"])
+def test_scope_or_app_mismatch_never_connects(owner_runtime, official, bad, platform):
+    factory, _ = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, platform)
+        setattr(official, bad, True)
+        assert connect(client, account, platform).status_code == 403
+        assert (
+            client.get("/api/accounts/" + account + "/connection").json()["connection_verified"]
+            is False
+        )
+
+
+def test_google_oauth_callback_is_state_bound_pkce_single_use_and_owner_setup_required(
+    owner_runtime, official
+):
+    factory, _ = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, "youtube")
+        started = client.post("/api/accounts/" + account + "/oauth/initiate", json={})
+        assert started.status_code == 200, started.text
+        params = parse_qs(urlsplit(started.json()["authorization_url"]).query)
+        assert params["code_challenge_method"] == ["S256"]
+        state = params["state"][0]
+        result = client.get(
+            "/oauth/return",
+            params={"state": state, "code": "synthetic-code"},
+            headers={"Authorization": ""},
+        )
+        assert result.status_code == 200, result.text
+        assert "synthetic-code" not in result.text and state not in result.text
+        assert (
+            client.get(
+                "/oauth/return",
+                params={"state": state, "code": "synthetic-code"},
+                headers={"Authorization": ""},
+            ).status_code
+            == 400
+        )
+        assert (
+            client.get(
+                "/oauth/return",
+                params={"state": "invalid", "code": "synthetic-code"},
+                headers={"Authorization": ""},
+            ).status_code
+            == 400
+        )
+        assert client.get("/api/accounts/", headers={"Authorization": ""}).status_code == 401
+        assert (
+            client.get("/api/accounts/" + account + "/connection").json()["connection_verified"]
+            is True
+        )
+
+
+def schedule(client, account, platform):
+    name = (
+        "clip.mp4"
+        if platform == "youtube"
+        else "photo.jpg"
+        if platform == "instagram"
+        else "note.txt"
+    )
+    uploaded = client.post(
+        "/api/content/upload", files={"file": (name, b"synthetic reviewed media bytes")}
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    result = client.post(
+        "/api/content/schedule",
+        json={
+            "asset_id": uploaded.json()["id"],
+            "account_id": account,
+            "caption": "Synthetic reviewed caption",
+            "scheduled_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+            "platform_options": {
+                "public_media_url": "https://example.com/synthetic-image.jpg",
+                "privacyStatus": "private",
+                "madeForKids": False,
+            },
+        },
+    )
+    assert result.status_code == 201, result.text
+    identifier = result.json()["id"]
+    return identifier, client.get("/api/content/schedule/" + identifier + "/preview").json()[
+        "fingerprint"
+    ]
+
+
+@pytest.mark.parametrize("platform", ["facebook", "instagram", "youtube"])
+def test_reviewed_api_publication_and_mode_binding_no_replay(owner_runtime, official, platform):
+    factory, _ = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, platform)
+        assert connect(client, account, platform).status_code == 200
+        client.post("/api/security/resume")
+        identifier, fp = schedule(client, account, platform)
+        prefix = "/api/content/schedule/" + identifier
+        assert (
+            client.post(prefix + "/approve", json={"mode": "live", "fingerprint": fp}).status_code
+            == 200
+        )
+        assert client.post(prefix + "/publish").status_code == 409, (
+            "Legacy simulation request must never execute a live grant"
+        )
+        response = client.post(prefix + "/publish", json={"mode": "live", "fingerprint": fp})
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "published"
+        calls = len(official.calls)
+        assert client.get(prefix + "/receipt").json()["status"] == "published"
+        client.post(prefix + "/publish", json={"mode": "live", "fingerprint": fp})
+        assert not any(
+            method == "POST" and path.endswith(("/feed", "/media_publish", "/videos"))
+            for method, _, path in official.calls[calls:]
+        )
+        if platform == "youtube":
+            assert official.uploaded == b"synthetic reviewed media bytes"
+
+
+def test_unconfirmed_publication_is_durable_and_not_resent(owner_runtime, official):
+    factory, _ = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, "facebook")
+        assert connect(client, account, "facebook").status_code == 200
+        client.post("/api/security/resume")
+        identifier, fp = schedule(client, account, "facebook")
+        prefix = "/api/content/schedule/" + identifier
+        assert (
+            client.post(prefix + "/approve", json={"mode": "live", "fingerprint": fp}).status_code
+            == 200
+        )
+        official.fail_publish = True
+        assert (
+            client.post(prefix + "/publish", json={"mode": "live", "fingerprint": fp}).status_code
+            == 502
+        )
+        assert client.get(prefix + "/receipt").json()["status"] == "unknown"
+        calls = len(official.calls)
+        assert (
+            client.post(prefix + "/publish", json={"mode": "live", "fingerprint": fp}).status_code
+            == 409
+        )
+        assert not any(path.endswith("/feed") for _, _, path in official.calls[calls:])
+
+
+def wait_until(predicate):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.05)
+    raise AssertionError("Synthetic bot operation did not reach its expected state")
+
+
+def test_actual_bot_poll_pair_chat_control_and_replay_guards(owner_runtime, official):
+    factory, path = owner_runtime
+    with factory() as client:
+        activate(client)
+        token = "123456:" + ("a" * 32)
+        result = client.put(
+            "/api/telegram/config",
+            json={"bot_token": token, "enabled": True, "allow_controls": True},
+        )
+        assert result.status_code == 200, result.text
+        command = client.post("/api/telegram/pairing-code").json()["command"]
+        official.update(1, command)
+        wait_until(lambda: len(official.sent) == 1)
+        assert client.get("/api/telegram/config").json()["allowed_users"] == ["12345"]
+        official.update(2, "hello from Telegram")
+        wait_until(lambda: len(official.sent) == 2)
+        assert "Fixture Javo reply" in official.sent[-1]["text"]
+        official.update(2, "duplicate must not run")
+        official.update(3, "/status", user=99999)
+        official.update(4, "/resume", kind="group")
+        time.sleep(0.35)
+        assert len(official.sent) == 2
+        official.update(5, "/resume")
+        wait_until(lambda: len(official.sent) == 3)
+        assert client.get("/api/security/autopilot-status").json()["paused"] is True
+        confirmation = official.sent[-1]["text"].split("/confirm ")[-1]
+        official.update(6, "/confirm " + confirmation)
+        wait_until(lambda: len(official.sent) == 4)
+        assert client.get("/api/security/autopilot-status").json()["paused"] is False
+        official.update(7, "/confirm " + confirmation)
+        wait_until(lambda: len(official.sent) == 5)
+        assert "invalid" in official.sent[-1]["text"].lower()
+        assert token not in client.get("/api/telegram/config").text
+        assert token.encode() not in (path.parent / "telegram.enc").read_bytes()
+        assert client.delete("/api/telegram/config").status_code == 200
+        assert client.get("/api/telegram/config").json()["configured"] is False
+        assert (
+            client.post("/api/telegram/webhook", json={"message": {"text": "/resume"}}).status_code
+            == 410
+        )
+
+
+@pytest.mark.parametrize("change", ["revoke", "app_change", "media_change"])
+def test_live_review_cannot_survive_revocation_app_or_media_change(owner_runtime, official, change):
+    factory, path = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, "facebook")
+        assert connect(client, account, "facebook").status_code == 200
+        client.post("/api/security/resume")
+        identifier, fp = schedule(client, account, "facebook")
+        prefix = "/api/content/schedule/" + identifier
+        assert (
+            client.post(prefix + "/approve", json={"mode": "live", "fingerprint": fp}).status_code
+            == 200
+        )
+        if change == "revoke":
+            assert client.delete("/api/accounts/" + account + "/credentials").status_code == 200
+        elif change == "app_change":
+            assert (
+                client.put(
+                    "/api/accounts/connection-apps/facebook",
+                    json={
+                        "client_id": "different-app",
+                        "client_secret": "synthetic-changed-secret",
+                    },
+                ).status_code
+                == 200
+            )
+        else:
+            import sqlite3
+
+            with sqlite3.connect(path) as db:
+                file_path = db.execute("SELECT file_path FROM content_assets LIMIT 1").fetchone()[0]
+            from pathlib import Path
+
+            Path(file_path).write_bytes(b"changed after owner review")
+        before = len(official.calls)
+        assert (
+            client.post(prefix + "/publish", json={"mode": "live", "fingerprint": fp}).status_code
+            == 409
+        )
+        assert not any(
+            method == "POST" and endpoint.endswith("/feed")
+            for method, _, endpoint in official.calls[before:]
+        )
+
+
+@pytest.mark.parametrize(
+    "platform,extension", [("facebook", "jpg"), ("facebook", "mp4"), ("instagram", "mp4")]
+)
+def test_reviewed_photo_video_paths_use_actual_adapter_contracts(
+    owner_runtime, official, platform, extension
+):
+    factory, _ = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, platform)
+        assert connect(client, account, platform).status_code == 200
+        client.post("/api/security/resume")
+        uploaded = client.post(
+            "/api/content/upload",
+            files={"file": ("synthetic." + extension, b"synthetic reviewed file")},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        saved = client.post(
+            "/api/content/schedule",
+            json={
+                "asset_id": uploaded.json()["id"],
+                "account_id": account,
+                "caption": "Synthetic media caption",
+                "scheduled_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+                "platform_options": {"public_media_url": "https://example.com/synthetic.mp4"},
+            },
+        )
+        assert saved.status_code == 201, saved.text
+        prefix = "/api/content/schedule/" + saved.json()["id"]
+        fp = client.get(prefix + "/preview").json()["fingerprint"]
+        assert (
+            client.post(prefix + "/approve", json={"mode": "live", "fingerprint": fp}).status_code
+            == 200
+        )
+        sent = client.post(prefix + "/publish", json={"mode": "live", "fingerprint": fp})
+        assert sent.status_code == 200, sent.text
+        assert sent.json()["status"] == "published"

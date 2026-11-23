@@ -116,6 +116,11 @@ jobs:
         run: |
           $env:JAVO_RUNTIME_EXE = (Resolve-Path "apps/windows/build/runtime/javo-runtime/javo-runtime.exe").Path
           python scripts/verify-dashboard.py --scenario workspace
+      - name: Verify cloud chat and official account setup with synthetic HTTPS services
+        shell: pwsh
+        run: |
+          Remove-Item Env:JAVO_RUNTIME_EXE -ErrorAction SilentlyContinue
+          python scripts/verify-dashboard.py --scenario connections
       - name: Verify real packaged neural speech with optional external models
         shell: pwsh
         run: |

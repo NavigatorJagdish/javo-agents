@@ -24,7 +24,8 @@ class CredentialRecord(BaseModel):
     access_token: SecretStr | None = Field(default=None, max_length=16384)
     refresh_token: SecretStr | None = Field(default=None, max_length=16384)
     expires_at: AwareDatetime | None = None
-    source: Literal["legacy_unverified"] = "legacy_unverified"
+    source: Literal["legacy_unverified", "official_verified"] = "legacy_unverified"
+    connection: dict[str, Any] = Field(default_factory=dict)
     legacy_metadata_secrets: dict[str, Any] = Field(default_factory=dict, repr=False)
 
 
@@ -34,6 +35,7 @@ def _plain(record: CredentialRecord) -> dict:
         "refresh_token": record.refresh_token.get_secret_value() if record.refresh_token else None,
         "expires_at": record.expires_at.isoformat() if record.expires_at else None,
         "source": record.source,
+        "connection": record.connection,
         "legacy_metadata_secrets": record.legacy_metadata_secrets,
     }
 
@@ -189,6 +191,18 @@ class AccountCredentialStore:
         if reopened is None or _plain(reopened) != expected[0]:
             raise VaultUnavailable("Encrypted credential readback could not be verified")
 
+    def save_verified(self, account_id: str, record: CredentialRecord):
+        if record.source != "official_verified":
+            raise ValueError("Official verification is required")
+        value = _plain(record)
+        self.vault(account_id).update(
+            lambda d: d["settings"].update(
+                account_id=account_id, social_version=1, credentials=value
+            )
+        )
+        if _plain(self.read(account_id)) != value:
+            raise VaultUnavailable("Credential readback did not match")
+
     def clear(self, account_id: str):
         vault = self.vault(account_id)
         if not vault.path.exists():
@@ -211,6 +225,8 @@ class AccountCredentialStore:
             return {
                 "credential_state": "legacy_unprotected"
                 if legacy_present
+                else "official_grant_saved"
+                if record and record.source == "official_verified"
                 else "saved_unverified"
                 if record
                 else "none",

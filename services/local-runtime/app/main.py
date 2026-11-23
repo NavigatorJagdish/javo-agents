@@ -9,13 +9,15 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect, Request, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.core.http_boundary import LocalHttpBoundary
+import app.core.private_access_log  # noqa: F401 - callback query redaction
 from sqlalchemy import select
 
 import app.models  # noqa: F401 - ensure all SQLAlchemy models are registered
@@ -94,12 +96,12 @@ async def _seed_agents() -> None:
                 # Refresh code-owned metadata on upgrade. Preserve owner enable
                 # choices, saved config and execution history.
                 definition = existing[key]
-                definition.name = getattr(agent, 'display_name', key)
-                definition.description = getattr(agent, 'description', '')
-                definition.version = getattr(agent, 'version', '1.0.0')
-                definition.capabilities = list(getattr(agent, 'capabilities', []))
-                definition.input_schema = getattr(agent, 'input_schema', {})
-                definition.output_schema = getattr(agent, 'output_schema', {})
+                definition.name = getattr(agent, "display_name", key)
+                definition.description = getattr(agent, "description", "")
+                definition.version = getattr(agent, "version", "1.0.0")
+                definition.capabilities = list(getattr(agent, "capabilities", []))
+                definition.input_schema = getattr(agent, "input_schema", {})
+                definition.output_schema = getattr(agent, "output_schema", {})
                 continue
             definition = AgentDefinition(
                 agent_key=key,
@@ -107,7 +109,9 @@ async def _seed_agents() -> None:
                 description=getattr(agent, "description", ""),
                 category=getattr(agent, "category", "specialist"),
                 version=getattr(agent, "version", "1.0.0"),
-                status=AgentStatus.IDLE if getattr(agent, "is_enabled", True) else AgentStatus.DISABLED,
+                status=AgentStatus.IDLE
+                if getattr(agent, "is_enabled", True)
+                else AgentStatus.DISABLED,
                 capabilities=list(getattr(agent, "capabilities", [])),
                 input_schema=getattr(agent, "input_schema", {}),
                 output_schema=getattr(agent, "output_schema", {}),
@@ -169,11 +173,15 @@ async def lifespan(app: FastAPI):
         cleanup.push_async_callback(workflow_worker.stop)
         await workflow_worker.start()
 
+        from app.services.telegram_bot import worker as telegram_worker
+
+        cleanup.push_async_callback(telegram_worker.stop)
+        await telegram_worker.start()
+
         try:
             yield
         finally:
             logger.info("Shutting down %s", settings.app_name)
-
 
 
 def create_app() -> FastAPI:
@@ -189,24 +197,62 @@ def create_app() -> FastAPI:
     application.add_middleware(LocalHttpBoundary)
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.allowed_origins + ["http://127.0.0.1:3000", "http://127.0.0.1:5173", "null"],
+        allow_origins=settings.allowed_origins
+        + ["http://127.0.0.1:3000", "http://127.0.0.1:5173", "null"],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    application.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', '[::1]', 'testserver'])
+    application.add_middleware(
+        TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"]
+    )
+
+    from fastapi.responses import HTMLResponse
+    from app.database import get_session
+
+    @application.get("/oauth/return", response_class=HTMLResponse)
+    async def official_oauth_return(request: Request, session: AsyncSession = Depends(get_session)):
+        from app.services.social_connections import finish
+
+        state = request.query_params.get("state", "")
+        code = request.query_params.get("code", "")
+        try:
+            if not 20 <= len(state) <= 256 or len(code) > 8192:
+                raise HTTPException(400, "Invalid callback")
+            await finish(state, code, session)
+            text = "Account connected and verified. Return to Javo and refresh Accounts. Nothing was published."
+            status = 200
+        except Exception:
+            text = "Connection was not completed. Return to Javo, check developer app settings and start a new connection attempt."
+            status = 400
+        return HTMLResponse(
+            "<!doctype html><html><head><title>Javo connection</title></head><body><h1>Javo account connection</h1><p>"
+            + text
+            + "</p></body></html>",
+            status_code=status,
+            headers={
+                "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+            },
+        )
 
     @application.exception_handler(RequestValidationError)
     async def private_validation_error(request, error):
         # Pydantic input/context can otherwise echo API keys or private content.
-        details = [{"loc": item["loc"], "type": item["type"], "msg": item["msg"]}
-                   for item in error.errors()]
+        details = [
+            {"loc": item["loc"], "type": item["type"], "msg": item["msg"]}
+            for item in error.errors()
+        ]
         return JSONResponse(status_code=422, content={"detail": details})
 
     # Both path forms use exactly the same handlers and authentication boundary.
     application.include_router(api_router, dependencies=[Depends(require_local_owner)])
-    application.include_router(api_router, prefix="/api", dependencies=[Depends(require_local_owner)])
+    application.include_router(
+        api_router, prefix="/api", dependencies=[Depends(require_local_owner)]
+    )
     from app.api.routes.integrations import mcp_router
+
     application.include_router(mcp_router)
 
     @application.get("/auth/status", tags=["auth"])
@@ -232,7 +278,9 @@ def create_app() -> FastAPI:
             return
         await ws_manager.connect(websocket)
         try:
-            await websocket.send_json({"event": "connected", "data": {"version": settings.app_version}})
+            await websocket.send_json(
+                {"event": "connected", "data": {"version": settings.app_version}}
+            )
             while True:
                 raw = await websocket.receive_text()
                 try:

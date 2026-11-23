@@ -26,6 +26,7 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 # Schemas
 # ---------------------------------------------------------------------------
 class SettingsResponse(BaseModel):
+    cloud_execution_authorized: bool = False
     app_name: str
     app_version: str
     debug: bool
@@ -44,6 +45,7 @@ class SettingsResponse(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
+    cloud_execution_authorized: Optional[bool] = Field(default=None, strict=True)
     model_config = ConfigDict(extra="forbid")
     log_level: Optional[str] = None
     default_ai_provider: Optional[str] = None
@@ -140,6 +142,13 @@ async def get_all_settings() -> SettingsResponse:
         raise HTTPException(503, str(error)) from None
 
 
+@router.get("/cloud-models")
+def cloud_models():
+    from app.services.cloud_pricing import catalog
+
+    return catalog()
+
+
 @router.put("/", response_model=SettingsResponse)
 def update_settings(body: SettingsUpdate) -> SettingsResponse:
     try:
@@ -164,10 +173,13 @@ async def list_ai_providers() -> list[AIProviderInfo]:
 def ai_usage_summary() -> dict:
     """Persisted counters only; reading this endpoint makes no provider calls."""
     from app.core.ai_router import get_ai_router
+
     try:
         return get_ai_router().get_provider_status()["usage"]
     except (VaultUnavailable, LedgerUnavailable):
-        raise HTTPException(503, "AI usage accounting is unavailable; no zero-usage result can be confirmed") from None
+        raise HTTPException(
+            503, "AI usage accounting is unavailable; no zero-usage result can be confirmed"
+        ) from None
 
 
 @router.put("/ai-providers/{name}", response_model=AIProviderInfo)
@@ -175,7 +187,9 @@ def update_ai_provider(name: str, body: AIProviderUpdate) -> AIProviderInfo:
     """Update configuration for an AI provider (ollama, gemini, openai)."""
     key = name.lower()
     if key not in provider_settings.PROVIDERS:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"AI provider '{name}' not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"AI provider '{name}' not found"
+        )
 
     patch = body.model_dump(exclude_unset=True)
     if body.api_key is not None:
@@ -207,6 +221,57 @@ async def check_local_provider() -> dict:
     return await check_local_model()
 
 
+@router.post("/ai-providers/{name}/check")
+async def check_cloud_provider(name: str):
+    import httpx
+    import json
+
+    if name not in {"openai", "gemini"}:
+        raise HTTPException(404, "Cloud provider not found")
+    cfg = provider_settings.effective()["providers"][name]
+    if not cfg["enabled"] or not cfg["api_key"]:
+        raise HTTPException(409, "Save and enable this API provider first")
+    if name == "openai" and cfg["base_url"].rstrip("/") != "https://api.openai.com/v1":
+        raise HTTPException(422, "Use the official OpenAI endpoint for this connection test")
+    url = (
+        "https://api.openai.com/v1/models"
+        if name == "openai"
+        else "https://generativelanguage.googleapis.com/v1beta/models"
+    )
+    headers = (
+        {"Authorization": "Bearer " + cfg["api_key"]}
+        if name == "openai"
+        else {"x-goog-api-key": cfg["api_key"]}
+    )
+    try:
+        async with httpx.AsyncClient(timeout=8, trust_env=False, follow_redirects=False) as client:
+            async with client.stream("GET", url, headers=headers) as response:
+                response.raise_for_status()
+                payload = bytearray()
+                async for chunk in response.aiter_bytes():
+                    payload.extend(chunk)
+                    if len(payload) > 1024 * 1024:
+                        raise ValueError("Inventory too large")
+                data = json.loads(payload)
+        names = [
+            str(m.get("id") or m.get("name", "")).removeprefix("models/")
+            for m in data.get("data", data.get("models", []))[:1000]
+        ]
+        present = cfg["model"] in names
+        return {
+            "reachable": True,
+            "model_listed": present,
+            "message": "API key accepted; selected model is listed. Generation is a separate chat test."
+            if present
+            else "API key accepted. Selected model was not in this inventory; choose an available reviewed model.",
+        }
+    except Exception:
+        raise HTTPException(
+            503,
+            "API connection could not be confirmed. Check the saved key, endpoint and network; no generation was requested.",
+        ) from None
+
+
 @router.get("/provider-storage")
 def provider_storage_status() -> dict:
     storage = provider_settings.vault()
@@ -223,7 +288,9 @@ def create_backup(session: AsyncSession = Depends(get_session)) -> BackupInfo:
     del session  # ensures DB initialization before backup
     settings = get_settings()
     if not settings.encryption_key or len(settings.encryption_key) < 32:
-        raise HTTPException(503, "Configure and securely retain a persistent backup encryption key first")
+        raise HTTPException(
+            503, "Configure and securely retain a persistent backup encryption key first"
+        )
     db_path = _resolve_sqlite_path()
     if db_path is None or not db_path.is_file():
         raise HTTPException(409, "Local SQLite database is unavailable; no backup created")
@@ -233,15 +300,21 @@ def create_backup(session: AsyncSession = Depends(get_session)) -> BackupInfo:
     except Exception:
         raise HTTPException(503, "Database snapshot failed; no verified backup available") from None
     return BackupInfo(
-        filename=result["backup_file"], path=result["path"], size_bytes=result["size_bytes"],
-        created_at=result["created_at"], encrypted=True,
+        filename=result["backup_file"],
+        path=result["path"],
+        size_bytes=result["size_bytes"],
+        created_at=result["created_at"],
+        encrypted=True,
     )
 
 
 @router.post("/restore", response_model=RestoreResponse)
 async def restore_backup(body: RestoreRequest) -> RestoreResponse:
     """Never overwrite a database while runtime services hold active connections."""
-    raise HTTPException(409, "Live restore is disabled. Stop runtime, verify/decrypt into empty staging, then perform an offline restore.")
+    raise HTTPException(
+        409,
+        "Live restore is disabled. Stop runtime, verify/decrypt into empty staging, then perform an offline restore.",
+    )
 
 
 @router.get("/backups", response_model=list[BackupInfo])

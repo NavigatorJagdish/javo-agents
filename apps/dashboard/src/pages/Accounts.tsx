@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Users } from 'lucide-react';
 import { Card, Badge, Button, Modal } from '@javo/design-system';
 import { apiRequest, ApiError, type AccountDto, type AccountPlatform, type BrandDto } from '../api/client';
+import {SocialAppSettings,SocialApiConnection} from '../components/SocialApiConnection';
 import { useAppStore } from '../store/useAppStore';
 
 const inputClass = 'w-full rounded-xl border border-slate-300 dark:border-white/20 bg-white dark:bg-[#09090A] px-3 py-2 text-sm';
@@ -31,7 +32,7 @@ function AccountForm({ account, onSaved }: { account?: AccountDto; onSaved: () =
     {!account && <Field label="Platform"><select className={inputClass} value={platform} onChange={e => setPlatform(e.target.value as AccountPlatform)}>{platforms.map(p => <option key={p} value={p}>{p === 'twitter' ? 'X (Twitter)' : p}</option>)}</select></Field>}
     <Field label="Account handle"><input className={inputClass} required maxLength={128} value={username} onChange={e => setUsername(e.target.value)} /></Field>
     <Field label="Display name"><input className={inputClass} maxLength={256} value={name} onChange={e => setName(e.target.value)} /></Field>
-    <p className="text-sm text-slate-500">This saves a local record. Official platform sign-in and live publishing are not available in this build.</p>
+    <p className="text-sm text-slate-500">This saves a local record. Save this planning record, then use Connect official API to verify the destination and publishing grant.</p>
     {save.isError && <p role="alert" className="text-sm text-red-500">{failureMessage(save.error)}</p>}
     <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save account'}</Button>
   </form>;
@@ -72,6 +73,7 @@ function BrandEditor({ account }: { account: AccountDto }) {
 
 const credentialText: Record<AccountDto['credential_state'], string> = {
   none: 'No saved credentials',
+  official_grant_saved:'Encrypted official grant saved. See the current API connection status.',
   saved_unverified: 'Encrypted credentials saved; platform connection unverified',
   legacy_unprotected: 'Legacy credentials need protection',
   unavailable: 'Credential storage locked or unavailable',
@@ -80,6 +82,7 @@ const credentialText: Record<AccountDto['credential_state'], string> = {
 export const Accounts: React.FC = () => {
   const [offset, setOffset] = useState(0);
   const [creating, setCreating] = useState(false);
+  const [connecting,setConnecting]=useState<AccountDto|null>(null);
   const [editing, setEditing] = useState<AccountDto | null>(null);
   const [brand, setBrand] = useState<AccountDto | null>(null);
   const [confirmation, setConfirmation] = useState<{ account: AccountDto; kind: 'credentials' | 'account' } | null>(null);
@@ -105,7 +108,8 @@ export const Accounts: React.FC = () => {
       <div><h1 className="font-display text-2xl sm:text-3xl font-bold">Social Accounts &amp; Brand Profiles</h1><p className="mt-1 text-sm text-slate-500">Saved account records, brand rules and credential protection.</p></div>
       <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>Add account record</Button>
     </div>
-    <Card><p className="text-sm">Official platform sign-in and live publishing are not available in this build. Saved credentials do not prove a working connection. No follower counts or platform results have been fetched.</p></Card>
+    <Card><p className="text-sm">Connect Facebook Pages, Instagram Professional and YouTube through official API grants. Saving a username remains a planning record; use Connect official API to verify identity and permissions.</p></Card>
+    <SocialAppSettings/>
     {accounts.isPending && <p>Loading saved accounts…</p>}
     {accounts.isError && <div role="alert"><p>{failureMessage(accounts.error)}</p><Button onClick={() => accounts.refetch()}>Retry accounts</Button></div>}
     {protect.isError && <p role="alert" className="text-red-500">{failureMessage(protect.error)}</p>}
@@ -114,12 +118,13 @@ export const Accounts: React.FC = () => {
       {accounts.data?.map(account => <Card key={account.id}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 break-words"><div className="flex items-center gap-2"><Users className="h-5 w-5 shrink-0" /><h2 className="font-semibold break-all">{account.display_name || account.username}</h2></div><p className="mt-1 text-sm break-all">{account.platform} · {account.username}</p></div>
-          <Badge status="warning" size="sm">Not connected</Badge>
+          <Badge status={account.connection_verified?'active':'warning'} size="sm">{account.connection_verified?'API connected':'Not connected'}</Badge>
         </div>
         <p className="mt-4 text-sm">{credentialText[account.credential_state]}</p>
         {account.credential_state !== 'none' && <p className="mt-1 text-xs text-slate-500">Protection: {account.credentials_protection}. {account.credential_expires_at ? `Recorded expiry: ${new Date(account.credential_expires_at).toLocaleString()}.` : 'No verified expiry available.'}</p>}
         {account.credential_state === 'unavailable' && <p className="mt-2 text-sm">Recover the original Windows profile or configured key before changing credentials.</p>}
         <div className="mt-4 flex flex-wrap gap-2">
+          <Button size="sm" variant="primary" onClick={()=>setConnecting(account)}>Connect official API</Button>
           <Button size="sm" variant="secondary" onClick={() => setEditing(account)}>Edit account</Button>
           <Button size="sm" variant="secondary" onClick={() => setBrand(account)}>Brand profile</Button>
           {account.credential_state === 'legacy_unprotected' && <Button size="sm" disabled={protect.isPending || removal.isPending} onClick={() => protect.mutate(account.id)}>Protect legacy credentials</Button>}
@@ -129,6 +134,7 @@ export const Accounts: React.FC = () => {
       </Card>)}
     </div>
     <div className="flex items-center gap-3"><Button variant="secondary" disabled={offset === 0 || accounts.isPending} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous accounts</Button><span className="text-sm">Page {offset / 50 + 1}</span><Button variant="secondary" disabled={accounts.data?.length !== 50 || accounts.isPending} onClick={() => setOffset(offset + 50)}>Next accounts</Button></div>
+    <Modal open={!!connecting} onClose={()=>setConnecting(null)} title="Official social API connection">{connecting&&<SocialApiConnection account={connecting} onConnected={refresh}/>}</Modal>
     <Modal open={creating || !!editing} onClose={() => { setCreating(false); setEditing(null); }} title={editing ? 'Edit saved account' : 'Add account record'}>{(creating || editing) && <AccountForm key={editing?.id ?? 'new'} account={editing ?? undefined} onSaved={saved} />}</Modal>
     <Modal open={!!brand} onClose={() => setBrand(null)} title="Account brand profile">{brand && <BrandEditor key={brand.id} account={brand} />}</Modal>
     <Modal open={!!confirmation} onClose={() => { if (!removal.isPending) setConfirmation(null); }} title={confirmation?.kind === 'credentials' ? 'Remove saved credentials?' : 'Remove account record?'}>

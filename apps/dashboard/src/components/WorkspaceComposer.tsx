@@ -12,7 +12,7 @@ export function WorkspaceComposer(){
   function openDraft(){
     if(!text.trim()||text.length>limit)return;
     putWorkspaceDraft(mode,text);
-    navigate(mode==='image'||mode==='video'?'/studio':'/voice');
+    navigate(mode==='image'||mode==='video'?'/studio':mode==='voice'?'/voice-studio':'/chat');
   }
   return <section className="workspace-hero" aria-label="Javo creative workspace">
     <div className="workspace-ambient" aria-hidden="true"/>
@@ -40,7 +40,7 @@ export function WorkspaceComposer(){
     </div>
     <div className="workspace-shortcuts">
       <button onClick={()=>navigate('/workflows')}><GitBranch size={17}/><span>Build a workflow<small>Connect steps. Review every run.</small></span><ArrowUpRight size={15}/></button>
-      <button onClick={()=>navigate('/voice')}><Mic2 size={17}/><span>Find your voice<small>Local speech, tones and transcript review.</small></span><ArrowUpRight size={15}/></button>
+      <button onClick={()=>navigate('/voice-chat')}><Mic2 size={17}/><span>Find your voice<small>Local speech, tones and transcript review.</small></span><ArrowUpRight size={15}/></button>
     </div>
   </section>;
 }

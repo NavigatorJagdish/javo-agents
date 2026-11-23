@@ -18,7 +18,7 @@ const {randomUUID} = require('node:crypto');
     };
     const auth=async()=>{await page.getByLabel('Owner access token').fill(process.env.JAVO_OWNER_ACCESS_TOKEN);await page.getByRole('button',{name:'Connect / retry'}).click();await page.getByLabel('Owner access token').waitFor({state:'detached'});};
     await page.goto(process.env.JAVO_SMOKE_URL); await auth();
-    await page.evaluate(()=>{location.hash='/voice';});
+    await page.evaluate(()=>{location.hash='/voice-studio';});
     await page.getByRole('heading',{name:'Voice studio',exact:true}).waitFor();
     await page.getByText('Local model setup',{exact:true}).click();
     await page.getByLabel('Pronunciation overrides',{exact:true}).fill('{"javo":"dʒɑːvoʊ"}');

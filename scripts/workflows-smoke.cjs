@@ -18,6 +18,10 @@ const assert = require('node:assert/strict');
     await page.getByRole('button', { name: 'Workflows', exact: true }).click();
     await page.getByRole('heading', { name: 'Workflows', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Use caption draft template', exact: true }).click();
+    if(process.env.JAVO_RUNTIME_EXE){
+      await page.getByText('Draft caption',{exact:true}).click();
+      await page.getByLabel('Node configuration (JSON)',{exact:true}).fill(JSON.stringify({prompt:'Draft synthetic local test text.',provider:'ollama',max_tokens:128}));
+    }
     await page.getByLabel('Workflow name', { exact: true }).fill('Browser workflow evidence');
     await page.getByRole('button', { name: 'Save workflow', exact: true }).click();
     await page.getByText('Saved revision 1', { exact: true }).waitFor();
@@ -95,6 +99,10 @@ const assert = require('node:assert/strict');
     // Native branching and an actual durable mid-run owner checkpoint.
     await page.setViewportSize({width:1400,height:1000});
     await page.getByRole('button',{name:'Use conditional review template',exact:true}).click();
+    if(process.env.JAVO_RUNTIME_EXE){
+      await page.getByText('Draft caption',{exact:true}).click();
+      await page.getByLabel('Node configuration (JSON)',{exact:true}).fill(JSON.stringify({prompt:'Draft synthetic local test text.',provider:'ollama',max_tokens:128}));
+    }
     await page.getByLabel('Workflow name',{exact:true}).fill('Browser conditional review');
     await page.getByRole('button',{name:'Save workflow',exact:true}).click();
     await page.getByText('Saved revision 1',{exact:true}).waitFor();

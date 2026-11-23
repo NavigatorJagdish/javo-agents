@@ -24,7 +24,7 @@ def test_account_brand_reload_scope_and_no_fake_connection(owner_runtime):
         prefix = "/api/accounts/" + account["id"]
         assert account["status"] == "disconnected" and account["connection_verified"] is False
         assert account["credential_state"] == "none"
-        assert client.post(prefix + "/oauth/initiate", json={}).status_code == 501
+        assert client.post(prefix + "/oauth/initiate", json={}).status_code == 409
         assert client.put(prefix, json={"status": "connected"}).status_code == 422
         assert client.get(prefix + "/brand-profile").status_code == 404
         brand = client.put(

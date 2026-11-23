@@ -1,5 +1,7 @@
 # Current delivery review — 22 November 2026
 
+> **23 November C037 update:** Follow [Chat, Voice Chat, social API and Telegram setup](CHAT_SOCIAL_TELEGRAM_SETUP.md) for current behavior. The earlier checkpoint descriptions below are historical where they say cloud execution, official connections or Telegram are unavailable. Current live use still needs owner credentials; fixture evidence is not a live result.
+
 Javo Agents remains an unfinished development build. This review separates
 working increments, incomplete implementation, external setup and proposed
 improvements. It does not reduce the original Windows/Android/web/Telegram

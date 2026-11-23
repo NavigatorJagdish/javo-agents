@@ -45,50 +45,45 @@ const assert = require('node:assert/strict');
     assert(await page.getByRole('heading', { name: 'Content workflow' }).isVisible());
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2), false, 'Mobile page overflows horizontally');
     await page.setViewportSize({ width: 1360, height: 900 });
-    // Actual authenticated command route, real worker and router, synthetic local model.
-    await page.evaluate(() => { location.hash = '/voice'; });
-    await page.getByRole('heading', { name: 'Javo companion', exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Start push to talk' }).count(), 0);
-    const conversation = page.getByRole('log', { name: 'Companion conversation' });
-    async function sendAdvice(text) {
-      for(let attempt=0;attempt<3;attempt++){
-        await page.getByLabel('Companion message',{exact:true}).fill(text);
-        const submitted=page.waitForResponse(r=>r.url().endsWith('/api/voice/command')&&r.request().method()==='POST');
-        await page.getByRole('button',{name:'Send',exact:true}).click();
-        const response=await submitted;
-        if(response.status()===503&&response.headers()['x-javo-admission']==='not-started'){
-          await page.waitForFunction(expected=>document.querySelector('[aria-label="Companion message"]')?.value===expected,text);
-          await new Promise(resolve=>setTimeout(resolve,1000));
-          continue;
-        }
-        assert.equal(response.status(),200,'Companion advice refused; no retry of an invoked or uncertain operation');return;
-      }
-      throw new Error('Companion admission remained busy after three explicit no-work-started retries');
+    // Normal chat is separate from audio and from explicit runtime commands.
+    await page.evaluate(() => { location.hash = '/chat'; });
+    await page.getByRole('heading', { name: 'Javo Chat', exact: true }).waitFor();
+    let conversation = page.getByRole('log', { name: 'Companion conversation' });
+    assert.equal(await page.getByRole('heading',{name:'Voice studio',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Resume autopilot',exact:true}).count(),0);
+    async function sendAdvice(text, expected=200) {
+      await page.getByLabel('Companion message',{exact:true}).fill(text);
+      const submitted=page.waitForResponse(r=>r.url().endsWith('/api/chat/message')&&r.request().method()==='POST');
+      await page.getByRole('button',{name:'Send',exact:true}).click();
+      assert.equal((await submitted).status(),expected);
     }
-    await sendAdvice('Write a short test caption');
-    await conversation.getByText('Fixture assistant reply; previous turns: 0', { exact: true }).waitFor();
-    await conversation.getByText(/AI advice · ollama/).waitFor();
-    await sendAdvice('Make the draft shorter');
-    await conversation.getByText('Fixture assistant reply; previous turns: 2', { exact: true }).waitFor();
-    assert(!(await page.evaluate(() => JSON.stringify(localStorage))).includes('short test caption'));
-    await page.getByRole('button', { name: 'Emergency stop', exact: true }).click();
-    await conversation.getByText('Runtime result · emergency_stopped', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Resume autopilot', exact: true }).click();
-    await page.getByRole('button', { name: 'Confirm resume', exact: true }).waitFor();
-    const paused = await page.request.get(new URL('/api/security/autopilot-status', process.env.JAVO_SMOKE_URL).href, {
-      headers: { Authorization: 'Bearer ' + process.env.JAVO_OWNER_ACCESS_TOKEN },
-    });
-    assert.equal((await paused.json()).emergency_stopped, true, 'Resume ran before confirmation');
-    await page.getByRole('button', { name: 'Confirm resume', exact: true }).click();
-    await conversation.getByText('Runtime result · resumed', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Clear conversation', exact: true }).click();
-    assert.equal(await conversation.getByText(/Fixture assistant reply/).count(), 0);
-    await sendAdvice('Start a fresh test draft');
-    await conversation.getByText('Fixture assistant reply; previous turns: 0', { exact: true }).waitFor();
-    await page.getByLabel('Companion provider', { exact: true }).selectOption('gemini');
-    assert.equal(await conversation.getByText(/Fixture assistant reply/).count(), 0, 'Provider change retained local context');
-    await page.getByText(/Sending a message sends its conversation context/).waitFor();
-    console.log('COMPANION_REAL_CONTROL_AND_FIXTURE_MODEL_FLOW_OK');
+    if(!process.env.JAVO_RUNTIME_EXE){
+      await sendAdvice('Write a short test caption');
+      await conversation.getByText('Fixture Javo reply: Write a short test caption; prior turns: 0',{exact:true}).waitFor();
+      await conversation.getByText(/AI advice · openai/).waitFor();
+      await sendAdvice('Make the draft shorter');
+      await conversation.getByText('Fixture Javo reply: Make the draft shorter; prior turns: 2',{exact:true}).waitFor();
+      assert(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes('short test caption'));
+    } else {
+      // Frozen acceptance has no external-service injection or paid credentials.
+      await sendAdvice('No cloud activation means no request',503);
+      await page.getByRole('status').filter({hasText:/Check the saved API key/}).waitFor();
+      assert.equal(await page.getByLabel('Companion message').inputValue(),'No cloud activation means no request');
+    }
+    await page.evaluate(() => { location.hash = '/voice-chat'; });
+    await page.getByRole('heading',{name:'Javo Voice Chat',exact:true}).waitFor();
+    conversation=page.getByRole('log',{name:'Companion conversation'});
+    await page.getByRole('button',{name:'Emergency stop',exact:true}).click();
+    await conversation.getByText('Runtime result · emergency_stopped',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Resume autopilot',exact:true}).click();
+    await page.getByRole('button',{name:'Confirm resume',exact:true}).waitFor();
+    const paused=await page.request.get(new URL('/api/security/autopilot-status',process.env.JAVO_SMOKE_URL).href,{headers:{Authorization:'Bearer '+process.env.JAVO_OWNER_ACCESS_TOKEN}});
+    assert.equal((await paused.json()).emergency_stopped,true,'Resume ran before confirmation');
+    await page.getByRole('button',{name:'Confirm resume',exact:true}).click();
+    await conversation.getByText('Runtime result · resumed',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Clear conversation',exact:true}).click();
+    assert.equal(await conversation.getByText(/Runtime result/).count(),0);
+    console.log('SEPARATE_CHAT_VOICE_REAL_CONTROLS_AND_PROVIDER_GATE_OK');
     // Exercise loading of separate JS/CSS chunks without reloading the owner session.
     await page.evaluate(() => { location.hash = '/workflows'; });
     await page.getByRole('textbox', { name: 'Workflow name', exact: true }).waitFor();
@@ -96,8 +91,8 @@ const assert = require('node:assert/strict');
     await page.getByRole('heading', { name: 'Cross-Platform Analytics', exact: true }).waitFor();
     await page.evaluate(() => { location.hash = '/settings'; });
     await page.getByRole('heading', { name: 'System Settings', exact: true }).waitFor();
-    await page.getByLabel('ollama model', { exact: true }).fill('owner-smoke-model');
-    await page.getByRole('button', { name: 'Save ollama', exact: true }).click();
+    await page.getByLabel('openai model', { exact: true }).fill('gpt-4o-mini');
+    await page.getByRole('button', { name: 'Save openai', exact: true }).click();
     await page.getByRole('status').filter({ hasText: 'Saved encrypted provider configuration' }).waitFor();
     const fakeKey = 'synthetic-browser-key-not-a-real-provider-secret';
     await page.getByLabel('gemini replacement API key', { exact: true }).fill(fakeKey);
@@ -115,8 +110,8 @@ const assert = require('node:assert/strict');
     await page.reload();
     await page.getByLabel('Owner access token').fill(process.env.JAVO_OWNER_ACCESS_TOKEN);
     await page.getByRole('button', { name: 'Connect / retry' }).click();
-    await page.getByLabel('ollama model', { exact: true }).waitFor();
-    assert.equal(await page.getByLabel('ollama model', { exact: true }).inputValue(), 'owner-smoke-model');
+    await page.getByLabel('openai model', { exact: true }).waitFor();
+    assert.equal(await page.getByLabel('openai model', { exact: true }).inputValue(), 'gpt-4o-mini');
     assert.equal(await page.getByLabel('gemini replacement API key', { exact: true }).inputValue(), '');
     await page.getByRole('button', { name: 'Remove gemini credentials', exact: true }).click();
     await page.getByRole('status').filter({ hasText: 'Saved credentials removed' }).waitFor();

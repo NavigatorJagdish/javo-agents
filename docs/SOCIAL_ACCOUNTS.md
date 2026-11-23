@@ -1,5 +1,7 @@
 # Saved accounts and protected legacy credentials
 
+> **23 November C037 update:** Follow [Chat, Voice Chat, social API and Telegram setup](CHAT_SOCIAL_TELEGRAM_SETUP.md) for current behavior. The earlier checkpoint descriptions below are historical where they say cloud execution, official connections or Telegram are unavailable. Current live use still needs owner credentials; fixture evidence is not a live result.
+
 This build saves actual local account records and separate brand profiles.
 Official OAuth, capability discovery, token refresh/revocation and live
 publishing remain unavailable. Creating a record, storing a token or importing

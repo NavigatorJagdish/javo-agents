@@ -1,5 +1,7 @@
 # Measured setup guide and local model check
 
+> **23 November C037 update:** Follow [Chat, Voice Chat, social API and Telegram setup](CHAT_SOCIAL_TELEGRAM_SETUP.md) for current behavior. The earlier checkpoint descriptions below are historical where they say cloud execution, official connections or Telegram are unavailable. Current live use still needs owner credentials; fixture evidence is not a live result.
+
 The development guide no longer invents CPU/GPU/RAM/disk specifications,
 marks unperformed diagnostics passed, accepts unsaved bot tokens or pretends
 that a waveform tests a microphone. Its progress bar shows guide position,

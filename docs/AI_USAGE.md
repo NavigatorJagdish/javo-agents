@@ -1,5 +1,7 @@
 # Durable AI usage and zero-cost policy
 
+> **23 November C037 update:** Follow [Chat, Voice Chat, social API and Telegram setup](CHAT_SOCIAL_TELEGRAM_SETUP.md) for current behavior. The earlier checkpoint descriptions below are historical where they say cloud execution, official connections or Telegram are unavailable. Current live use still needs owner credentials; fixture evidence is not a live result.
+
 Every router generation reserves an ID in a SQLite accounting file before
 provider dispatch, then records completion or failure. The default location is
 `usage-ledger.sqlite` beside the encrypted provider configuration. An explicit

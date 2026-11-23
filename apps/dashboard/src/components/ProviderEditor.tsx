@@ -52,6 +52,7 @@ export function ProviderEditor({ provider, available, onSaved }: {
     </>}
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={!available || busy}>Save {provider.name}</Button>
+      {provider.name!=='ollama'&&<Button variant="secondary" disabled={busy||!provider.has_api_key} onClick={()=>void run(async()=>{const result=await apiRequest<{message:string}>('/api/settings/ai-providers/'+provider.name+'/check',{method:'POST'});setNotice(result.message);})}>Test {provider.name} API connection</Button>}
       {provider.name !== 'ollama' && <Button variant="danger" disabled={!available || busy || !provider.has_api_key} onClick={() => { void run(async () => {
         await apiRequest('/api/settings/ai-providers/' + provider.name + '/credentials', { method: 'DELETE' });
         setKey(''); setEnabled(false); await onSaved(); setNotice('Saved credentials removed and provider disabled.');

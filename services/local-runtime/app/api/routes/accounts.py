@@ -1,7 +1,7 @@
 """Owned account records, protected legacy credentials and real brand profiles.
 
 An account record or stored token is not verified platform connectivity. Official
-OAuth configuration/flow remains unavailable; this API never fabricates it.
+OAuth and token flows verify identity/scopes before marking a connection.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Any, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,7 +26,23 @@ from app.models.security import AuditAction, AuditLog
 from app.models.task import Task
 from app.services.social_credentials import migrate_one, owned_account
 
+from app.services.social_connections import AppConfiguration, TokenConnection
+
 router = APIRouter(prefix="/accounts", tags=["accounts"])
+
+
+@router.get("/connection-apps")
+async def connection_apps():
+    from app.services.social_connections import apps
+
+    return apps()
+
+
+@router.put("/connection-apps/{platform}")
+async def save_connection_app(platform: str, body: AppConfiguration):
+    from app.services.social_connections import save_app
+
+    return save_app(platform, body)
 
 
 class Input(BaseModel):
@@ -90,6 +106,7 @@ class AccountResponse(BaseModel):
 
 
 class OAuthInitiateRequest(Input):
+    remote_id: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9_-]*$")
     redirect_uri: str = Field(
         default="http://localhost:8000/api/accounts/oauth/callback", max_length=2048
     )
@@ -153,6 +170,9 @@ async def _response(account):
         account.id,
         legacy_present=legacy_present,
     )
+    from app.services.social_connections import connection_state
+
+    connection = await asyncio.to_thread(connection_state, account)
     return AccountResponse(
         id=account.id,
         user_id=account.user_id,
@@ -166,6 +186,8 @@ async def _response(account):
         created_at=account.created_at,
         updated_at=account.updated_at,
         **meta,
+        connection_verified=connection["connection_verified"],
+        status=connection["status"],
     )
 
 
@@ -191,10 +213,6 @@ async def list_accounts(
     stmt = select(SocialAccount).where(SocialAccount.user_id.in_(OWNER_IDS))
     if platform is not None:
         stmt = stmt.where(SocialAccount.platform == platform)
-    if status_filter is not None:
-        # This build has no verified connected accounts, regardless of old flags.
-        if status_filter != AccountStatus.DISCONNECTED:
-            return []
     records = list(
         (
             await session.execute(
@@ -206,7 +224,8 @@ async def list_accounts(
         .scalars()
         .all()
     )
-    return await asyncio.gather(*(_response(row) for row in records))
+    responses = await asyncio.gather(*(_response(row) for row in records))
+    return [row for row in responses if status_filter is None or row.status == status_filter]
 
 
 @router.post("/", response_model=AccountResponse, status_code=201)
@@ -324,15 +343,48 @@ async def delete_account(account_id: str, session: AsyncSession = Depends(get_se
 
 @router.post("/{account_id}/oauth/initiate")
 async def initiate_oauth(
-    account_id: str, body: OAuthInitiateRequest, session: AsyncSession = Depends(get_session)
+    account_id: str,
+    body: OAuthInitiateRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
 ):
-    await owned_account(account_id, session)
-    # The previous URL lacked a configured client ID, persisted state, PKCE and
-    # a verified callback. Never label that prototype a successful sign-in.
-    raise HTTPException(
-        501,
-        "Official OAuth setup and callback verification are not configured; no account was connected",
+    from app.services.social_connections import initiate
+
+    account = await owned_account(account_id, session)
+    return initiate(account, str(request.base_url), body.remote_id)
+
+
+@router.post("/{account_id}/connect-token")
+async def connect_token(
+    account_id: str, body: TokenConnection, session: AsyncSession = Depends(get_session)
+):
+    from app.services.social_connections import save_connection
+
+    account = await owned_account(account_id, session)
+    await save_connection(
+        account,
+        body.access_token.get_secret_value(),
+        body.refresh_token.get_secret_value() if body.refresh_token else None,
+        body.remote_id,
+        session,
     )
+    return await _response(account)
+
+
+@router.get("/{account_id}/connection")
+async def inspect_connection(account_id: str, session: AsyncSession = Depends(get_session)):
+    from app.services.social_connections import connection_state
+
+    return connection_state(await owned_account(account_id, session))
+
+
+@router.post("/{account_id}/connection/check")
+async def recheck_connection(account_id: str, session: AsyncSession = Depends(get_session)):
+    from app.services.social_connections import verified_token, connection_state
+
+    account = await owned_account(account_id, session)
+    await verified_token(account, session)
+    return connection_state(account)
 
 
 @router.get("/{account_id}/brand-profile", response_model=BrandProfileSchema)

@@ -53,26 +53,55 @@ class AIRouter:
 
     def _ledger(self) -> UsageLedger:
         settings = provider_settings.get_settings()
-        path = settings.usage_ledger_path or str(Path(settings.provider_config_path).with_name('usage-ledger.sqlite'))
+        path = settings.usage_ledger_path or str(
+            Path(settings.provider_config_path).with_name("usage-ledger.sqlite")
+        )
         return UsageLedger(path)
 
     def get_provider_status(self) -> dict[str, Any]:
         settings = provider_settings.effective()["settings"]
-        providers = {item["name"]: {**item, "local": item["name"] == "ollama"}
-                     for item in provider_settings.metadata()}
+        providers = {
+            item["name"]: {**item, "local": item["name"] == "ollama"}
+            for item in provider_settings.metadata()
+        }
         usage = self._ledger().summary()
-        usage.update(daily_budget_usd=settings["ai_daily_budget"], monthly_budget_usd=settings["ai_monthly_budget"])
-        return {"default_provider": settings["default_ai_provider"], "providers": providers, "usage": usage}
+        usage["cloud_execution_enabled"] = settings.get("cloud_execution_authorized", False)
+        usage["cost_basis"] = (
+            "Conservative reviewed text prices; provider invoices remain authoritative."
+        )
+        usage.update(
+            daily_budget_usd=settings["ai_daily_budget"],
+            monthly_budget_usd=settings["ai_monthly_budget"],
+        )
+        return {
+            "default_provider": settings["default_ai_provider"],
+            "providers": providers,
+            "usage": usage,
+        }
 
     def _check_budget(self, provider: str) -> None:
         if provider == AIProvider.OLLAMA.value:
             return
-        # Configuration/environment values are not authorization to spend. No
-        # current price schedule or paid activation has been approved/verified.
-        raise RuntimeError("Cloud budget execution is disabled pending verified pricing and explicit paid authorization")
+        if (
+            provider_settings.vault().read()["settings"].get("cloud_execution_authorized")
+            is not True
+        ):
+            raise RuntimeError(
+                "Enable cloud API requests explicitly in Settings and save positive usage limits"
+            )
 
-    def _estimate_cost(self, model: str, prompt_tokens: int, completion_tokens: int, provider: str) -> float | None:
-        return 0.0 if provider == AIProvider.OLLAMA.value else None
+        limits = provider_settings.effective()["settings"]
+        if limits["ai_daily_budget"] <= 0 or limits["ai_monthly_budget"] <= 0:
+            raise RuntimeError("Cloud budget limits must both be positive")
+
+    def _estimate_cost(
+        self, model: str, prompt_tokens: int, completion_tokens: int, provider: str
+    ) -> float | None:
+        if provider == AIProvider.OLLAMA.value:
+            return 0.0
+        from app.services.cloud_pricing import cost
+
+        return cost(provider, model, prompt_tokens, completion_tokens) / 1_000_000
 
     async def generate(
         self,
@@ -83,7 +112,7 @@ class AIRouter:
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,
         classification: DataClassification = DataClassification.INTERNAL,
-        fallback_to_local: bool = True,
+        fallback_to_local: bool = False,
     ) -> AIResponse:
         """Route a text generation request with privacy firewall and budget checks."""
         settings = provider_settings.effective()["settings"]
@@ -91,9 +120,13 @@ class AIRouter:
         if chosen_provider not in provider_settings.PROVIDERS:
             raise ValueError("Unsupported AI provider")
         chosen_model = model
-        if max_tokens is not None and (isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1):
+        if max_tokens is not None and (
+            isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1
+        ):
             raise ValueError("Requested max tokens must be a positive integer")
-        max_tok = min(max_tokens or settings["max_tokens_per_request"], settings["max_tokens_per_request"])
+        max_tok = min(
+            max_tokens or settings["max_tokens_per_request"], settings["max_tokens_per_request"]
+        )
 
         # Enforce privacy firewall before egress
         firewall = get_privacy_firewall()
@@ -126,19 +159,45 @@ class AIRouter:
             self._check_budget(chosen_provider)
         except RuntimeError:
             if fallback_to_local and chosen_provider != AIProvider.OLLAMA.value:
-                logger.warning("Budget exceeded for %s; falling back to local ollama", chosen_provider)
+                logger.warning(
+                    "Budget exceeded for %s; falling back to local ollama", chosen_provider
+                )
                 chosen_provider = AIProvider.OLLAMA.value
                 chosen_model = None
             else:
                 raise
 
         config = self._provider_config(chosen_provider)
+        if (
+            chosen_provider == "openai"
+            and config["base_url"].rstrip("/") != "https://api.openai.com/v1"
+        ):
+            raise ValueError("Reviewed cloud pricing applies only to the official OpenAI endpoint")
         request_id = str(uuid4())
         ledger = self._ledger()
         # Persist intent before any provider call. A storage failure prevents
         # inference; no process-local counter can replace the durable record.
-        if not ledger.reserve(request_id, chosen_provider, chosen_model or config["model"]):
-            raise RuntimeError("AI request ID is already recorded; duplicate dispatch blocked")
+        reservation = {}
+        selected_model = chosen_model or config["model"]
+        if chosen_provider != "ollama":
+            from app.services.cloud_pricing import cost
+
+            # A UTF-8 byte bound plus envelope overhead is deliberately conservative.
+            # Output budget includes reasoning tokens; no tools/cache writes enabled.
+            maximum = cost(
+                chosen_provider,
+                selected_model,
+                len((sanitized_prompt + (sanitized_system or "")).encode("utf-8")) + 2048,
+                max_tok,
+            )
+            reservation = dict(
+                estimate_microusd=maximum,
+                daily_budget_microusd=int(settings["ai_daily_budget"] * 1_000_000),
+                monthly_budget_microusd=int(settings["ai_monthly_budget"] * 1_000_000),
+                price_verified=True,
+            )
+        if not ledger.reserve(request_id, chosen_provider, selected_model, **reservation):
+            raise RuntimeError("Duplicate dispatch blocked")
         start = time.perf_counter()
         try:
             if chosen_provider == AIProvider.OLLAMA.value:
@@ -159,11 +218,15 @@ class AIRouter:
             ledger.fail(request_id)
             raise
         resp.latency_ms = round((time.perf_counter() - start) * 1000, 2)
-        # Cloud execution is deliberately disabled. The supported local API
-        # charge is known zero; missing token counts remain explicitly unknown.
-        ledger.settle(request_id, prompt_tokens=resp.prompt_tokens if resp.usage_reported else None,
-                      completion_tokens=resp.completion_tokens if resp.usage_reported else None,
-                      cost_microusd=0)
+        # Missing usage retains the conservative reservation, never a fabricated zero.
+        ledger.settle(
+            request_id,
+            prompt_tokens=resp.prompt_tokens if resp.usage_reported else None,
+            completion_tokens=resp.completion_tokens if resp.usage_reported else None,
+            cost_microusd=round(resp.cost_usd * 1_000_000)
+            if resp.cost_usd is not None and resp.usage_reported
+            else reservation.get("estimate_microusd", 0),
+        )
         return resp
 
     def _provider_config(self, provider: str) -> dict:
@@ -201,14 +264,20 @@ class AIRouter:
             },
         }
 
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(
+            timeout=60.0, trust_env=False, follow_redirects=False
+        ) as client:
             res = await client.post(f"{base_url}/api/chat", json=payload)
             res.raise_for_status()
             data = res.json()
 
         content = data.get("message", {}).get("content", "")
-        usage_reported = all(isinstance(data.get(key), int) and not isinstance(data[key], bool)
-                             and 0 <= data[key] <= 10**15 for key in ("prompt_eval_count", "eval_count"))
+        usage_reported = all(
+            isinstance(data.get(key), int)
+            and not isinstance(data[key], bool)
+            and 0 <= data[key] <= 10**15
+            for key in ("prompt_eval_count", "eval_count")
+        )
         prompt_tokens = data["prompt_eval_count"] if usage_reported else 0
         completion_tokens = data["eval_count"] if usage_reported else 0
         return AIResponse(
@@ -248,15 +317,17 @@ class AIRouter:
             "generationConfig": {
                 "temperature": temperature,
                 "maxOutputTokens": max_tokens,
+                "thinkingConfig": {"thinkingBudget": 0},
             },
         }
         if system_prompt:
             body["systemInstruction"] = {"parts": [{"text": system_prompt}]}
 
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            res = await client.post(url, json=body, headers={"x-goog-api-key": api_key})
-            res.raise_for_status()
-            data = res.json()
+        from app.services.official_http import official_json
+
+        data = await official_json(
+            "POST", url, json=body, headers={"x-goog-api-key": api_key}, timeout=60
+        )
 
         candidates = data.get("candidates", [])
         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
@@ -264,7 +335,17 @@ class AIRouter:
         usage_meta = data.get("usageMetadata", {})
         prompt_tokens = int(usage_meta.get("promptTokenCount", 0))
         completion_tokens = int(usage_meta.get("candidatesTokenCount", 0))
-        cost = self._estimate_cost(chosen_model, prompt_tokens, completion_tokens, AIProvider.GEMINI.value)
+        reported = all(
+            type(usage_meta.get(k)) is int and usage_meta[k] >= 0
+            for k in ("promptTokenCount", "candidatesTokenCount")
+        )
+        cost = (
+            self._estimate_cost(
+                chosen_model, prompt_tokens, completion_tokens, AIProvider.GEMINI.value
+            )
+            if reported
+            else None
+        )
 
         return AIResponse(
             content=content,
@@ -274,6 +355,7 @@ class AIRouter:
             completion_tokens=completion_tokens,
             total_tokens=prompt_tokens + completion_tokens,
             cost_usd=cost,
+            usage_reported=reported,
             raw=data,
         )
 
@@ -303,21 +385,33 @@ class AIRouter:
         payload = {
             "model": chosen_model,
             "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
+            "max_completion_tokens": max_tokens,
+            "store": False,
+            "service_tier": "default",
         }
 
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            res = await client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
-            res.raise_for_status()
-            data = res.json()
+        from app.services.official_http import official_json
+
+        data = await official_json(
+            "POST", f"{base_url}/chat/completions", headers=headers, json=payload, timeout=60
+        )
 
         choices = data.get("choices", [])
         content = choices[0].get("message", {}).get("content", "") if choices else ""
         usage = data.get("usage", {})
         prompt_tokens = int(usage.get("prompt_tokens", 0))
         completion_tokens = int(usage.get("completion_tokens", 0))
-        cost = self._estimate_cost(chosen_model, prompt_tokens, completion_tokens, AIProvider.OPENAI.value)
+        reported = all(
+            type(usage.get(k)) is int and usage[k] >= 0
+            for k in ("prompt_tokens", "completion_tokens")
+        )
+        cost = (
+            self._estimate_cost(
+                chosen_model, prompt_tokens, completion_tokens, AIProvider.OPENAI.value
+            )
+            if reported
+            else None
+        )
 
         return AIResponse(
             content=content,
@@ -327,15 +421,16 @@ class AIRouter:
             completion_tokens=completion_tokens,
             total_tokens=prompt_tokens + completion_tokens,
             cost_usd=cost,
+            usage_reported=reported,
             raw=data,
         )
 
     async def check_ollama_health(self) -> dict[str, Any]:
         """Check if local Ollama daemon is reachable and list loaded models."""
         settings = get_settings()
-        base_url = self._provider_config("ollama").get(
-            "base_url", settings.ollama_base_url
-        ).rstrip("/")
+        base_url = (
+            self._provider_config("ollama").get("base_url", settings.ollama_base_url).rstrip("/")
+        )
         try:
             async with httpx.AsyncClient(timeout=3.0) as client:
                 res = await client.get(f"{base_url}/api/tags")

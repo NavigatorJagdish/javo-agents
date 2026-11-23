@@ -21,7 +21,9 @@ class Settings(BaseSettings):
     port: int = 8000
     secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
     owner_access_token: Optional[SecretStr] = None
-    allowed_origins: list[str] = Field(default=["http://localhost:3000", "http://localhost:5173", "http://localhost:8080"])
+    allowed_origins: list[str] = Field(
+        default=["http://localhost:3000", "http://localhost:5173", "http://localhost:8080"]
+    )
 
     # Database
     database_url: str = Field(default="sqlite+aiosqlite:///./javo_agents.db")
@@ -38,13 +40,13 @@ class Settings(BaseSettings):
     ollama_default_model: str = "llama3.2"
 
     gemini_api_key: Optional[str] = None
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-2.5-flash-lite"
 
     openai_api_key: Optional[str] = None
     openai_base_url: str = "https://api.openai.com/v1"
-    openai_model: str = "gpt-4o-mini"
+    openai_model: str = "gpt-6-luna"
 
-    default_ai_provider: str = "ollama"  # ollama | gemini | openai
+    default_ai_provider: str = "openai"  # Cloud-first; legacy local use is opt-in.
 
     # AI Budget (Zero-Cost Default per Budget Guardian)
     ai_daily_budget: float = 0.0  # USD

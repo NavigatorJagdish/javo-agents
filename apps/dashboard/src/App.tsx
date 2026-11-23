@@ -46,6 +46,7 @@ const Analytics = lazy(() =>
 const Approvals = lazy(() =>
   import("./pages/Approvals").then((module) => ({ default: module.Approvals })),
 );
+const Chat = lazy(()=>import('./pages/Chat').then(module=>({default:module.Chat})));
 const Voice = lazy(() =>
   import("./pages/Voice").then((module) => ({ default: module.Voice })),
 );
@@ -131,6 +132,7 @@ const queryClient = new QueryClient({
     },
   },
 });
+const Telegram=lazy(()=>import('./pages/Telegram').then(module=>({default:module.Telegram})));
 const Studio = lazy(() => import('./pages/Studio').then(module => ({default: module.Studio})));
 
 const router = createHashRouter(
@@ -147,7 +149,11 @@ const router = createHashRouter(
         <Route path="/integrations" element={<Integrations />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/approvals" element={<Approvals />} />
-        <Route path="/voice" element={<Voice />} />
+        <Route path="/voice" element={<Navigate to="/voice-studio" replace/>} />
+        <Route path="/chat" element={<Chat/>} />
+        <Route path="/telegram" element={<Telegram/>} />
+        <Route path="/voice-chat" element={<Chat voiceMode/>} />
+        <Route path="/voice-studio" element={<Voice/>} />
         <Route path="/studio" element={<Studio />} />
         <Route path="/github" element={<GitHub />} />
         <Route path="/skills" element={<Skills />} />

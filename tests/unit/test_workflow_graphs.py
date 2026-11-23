@@ -30,8 +30,8 @@ def graph():
 @pytest.mark.parametrize(
     "config",
     [
-        {"prompt": "Text", "provider": "gemini"},
-        {"prompt": "Text", "provider": "openai"},
+        {"prompt": "Text", "provider": "untrusted"},
+        {"prompt": "Text", "provider": "auto"},
         {"prompt": "Text", "max_tokens": True},
         {"prompt": "Text", "max_tokens": 1025},
         {"prompt": "Text", "tool": "publish"},
@@ -98,3 +98,10 @@ def test_conditions_are_data_only_missing_fields_fail_closed_and_scalar_types_ar
     ]:
         with pytest.raises(ValueError):
             Condition.model_validate(config)
+
+
+@pytest.mark.parametrize("provider", ["openai", "gemini"])
+def test_explicit_cloud_text_nodes_can_be_reviewed(provider):
+    value = graph()
+    value["nodes"][1]["config"]["provider"] = provider
+    execution_plan(value)

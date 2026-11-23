@@ -11,7 +11,7 @@ export function errorText(error: unknown) {
 }
 const style = 'w-full rounded-lg border border-slate-300 dark:border-white/20 bg-white dark:bg-slate-900 p-2 text-sm';
 
-function encodeWave(chunks: Float32Array[], rate: number) {
+export function encodeWave(chunks: Float32Array[], rate: number) {
   const length = chunks.reduce((total, chunk) => total + chunk.length, 0);
   const data = new ArrayBuffer(44 + length * 2); const view = new DataView(data);
   const word = (offset: number, value: string) => [...value].forEach((ch, i) => view.setUint8(offset + i, ch.charCodeAt(0)));

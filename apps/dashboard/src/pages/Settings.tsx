@@ -1,7 +1,7 @@
 import React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ProviderEditor, type ProviderInfo } from '../components/ProviderEditor';
-import { LocalModelCheck } from '../components/LocalModelCheck';
+import {CloudActivation} from '../components/CloudActivation';
 import { apiRequest, ApiError } from '../api/client';
 import { Sun, Moon, Database, Download, Info } from 'lucide-react';
 import { Card, Button } from '@javo/design-system';
@@ -100,12 +100,12 @@ export const Settings: React.FC = () => {
         {(settings.isError || providers.isError || storage.isError) && <p role="alert">Runtime settings unavailable. No example values are substituted.</p>}
         <p>Daily budget: {budget(settings.data?.ai_daily_budget)}</p>
         <p>Monthly budget: {budget(settings.data?.ai_monthly_budget)}</p>
-        <p>Saving provider settings does not make an AI request. Cloud execution stays disabled pending verified pricing and explicit spending authorization.</p>
+        <p>Use OpenAI or Gemini for chat. Ollama is not required for text, Voice Chat or Voice Studio. Saving a key makes no generation request.</p>
         {!storage.data?.available && <p role="status">Encrypted provider storage is unavailable or locked. Configure a persistent encryption key on this runtime or recover its Windows user profile.</p>}
         <p>Storage protection: {storage.data?.protection ?? 'Unavailable'}</p>
         <label className="block">Default AI provider
-          <select className="rounded border border-slate-400 bg-white dark:bg-slate-900 p-2" value={defaultProvider ?? settings.data?.default_ai_provider ?? 'ollama'} disabled={!storage.data?.available || savingDefaults} onChange={event => setDefaultProvider(event.target.value)}>
-            <option value="ollama">ollama</option><option value="gemini">gemini</option><option value="openai">openai</option>
+          <select className="rounded border border-slate-400 bg-white dark:bg-slate-900 p-2" value={defaultProvider ?? (settings.data?.default_ai_provider==='gemini'?'gemini':'openai')} disabled={!storage.data?.available || savingDefaults} onChange={event => setDefaultProvider(event.target.value)}>
+            <option value="gemini">gemini</option><option value="openai">openai</option>
           </select>
         </label>
         <Button disabled={!storage.data?.available || savingDefaults || defaultProvider === null} onClick={async () => {
@@ -117,8 +117,9 @@ export const Settings: React.FC = () => {
           } catch { addToast('AI defaults not saved', 'Runtime did not confirm the change.', 'error'); }
           finally { setSavingDefaults(false); }
         }}>Save AI default</Button>
-        {providers.data?.map(provider => <ProviderEditor key={provider.name} provider={provider} available={storage.data?.available === true} onSaved={refreshProviders} />)}
-        <LocalModelCheck key={JSON.stringify(providers.data?.find(provider => provider.name === 'ollama'))} />
+        <CloudActivation/>
+        {providers.data?.filter(provider=>provider.name!=='ollama').map(provider => <ProviderEditor key={provider.name} provider={provider} available={storage.data?.available === true} onSaved={refreshProviders} />)}
+
       </Card>
 
       <Card>
