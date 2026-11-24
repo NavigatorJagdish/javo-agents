@@ -1,9 +1,19 @@
 .javo-chat {
+  --workspace-muted: #635f57;
+  --workspace-border: #d9d5cc;
+  --workspace-panel: #fff;
+  --workspace-ink: #171719;
   width: min(100%, 880px);
   margin-inline: auto;
   display: grid;
   gap: 16px;
   padding: clamp(8px, 2.5vw, 28px) 0;
+}
+.dark .javo-chat {
+  --workspace-muted: #a7a198;
+  --workspace-border: #363330;
+  --workspace-panel: #19191b;
+  --workspace-ink: #f4f1ea;
 }
 .javo-chat-top, .javo-chat-top-actions, .javo-chat-footer {
   display: flex;

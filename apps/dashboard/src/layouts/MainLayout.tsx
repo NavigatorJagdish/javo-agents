@@ -265,9 +265,9 @@ export const MainLayout: React.FC = () => {
 
         {/* Page Outlet */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
-          <p role="status" className="mb-4 rounded-xl border border-slate-200 dark:border-white/10 p-3 text-xs text-slate-600 dark:text-slate-400">
-            Development build. Saved work, Voice Studio, Review Inbox and supported local workflows use runtime APIs. Publishing and broader automation remain unfinished. Prototype analytics may show sample data; those charts are not verified account results.
-          </p>
+          {location.pathname === '/analytics' && <p className="mb-4 rounded-xl border border-slate-200 dark:border-white/10 p-3 text-xs text-slate-600 dark:text-slate-400">
+            Analytics includes sample charts. Check connected account reports for actual results.
+          </p>}
           <RouteContent><Outlet /></RouteContent>
         </main>
       </div>
