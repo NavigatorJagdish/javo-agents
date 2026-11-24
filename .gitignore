@@ -29,8 +29,16 @@ env/
 # Local runtime databases & artifacts
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
 *.agent-worker.lock
 *.workflow-worker.lock
 *.jbackup
@@ -42,7 +50,16 @@ content/
 
 # Environment
 .env
-.env.local
+.env.*
+!.env.example
+!.env.sample
+.git-credentials
+.pypirc
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
 
 # Node / Electron / Frontend
 node_modules/
@@ -69,3 +86,9 @@ provider-config.enc
 provider-config.enc.*
 *.enc
 *.dpapi
+*.enc.lock
+*.dpapi.lock
+.javo-local/
+/local-models/
+/checkpoints/
+/JAVO_PROJECT_MEMORY.md

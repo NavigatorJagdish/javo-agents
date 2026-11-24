@@ -3,24 +3,18 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-IGNORE_DIRS = {
-    ".git",
-    "node_modules",
-    ".next",
-    "out",
-    "dist",
-    "__pycache__",
-    ".pytest_cache",
-    ".venv",
-    "venv",
-    "release",
-    "build",
+PRIVATE_SUFFIXES = {
+    ".db", ".sqlite", ".sqlite3", ".enc", ".dpapi",
+    ".jbackup", ".pem", ".key", ".p12", ".pfx", ".keystore",
 }
+PRIVATE_ROOTS = {".javo-local", "local-models", "checkpoints"}
+ENV_TEMPLATES = {".env.example", ".env.sample"}
 
 SCAN_EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".kt", ".kts", ".json", ".yml", ".yaml", ".md", ".ps1", ".env"}
 
@@ -40,19 +34,40 @@ ALLOWLIST_SUBSTRINGS = {
 }
 
 
+def is_private_file(path: Path) -> bool:
+    name = path.name.lower()
+    if name.startswith(".env.") and name not in ENV_TEMPLATES:
+        return True
+    if name in {".env", ".git-credentials", ".pypirc", "javo_project_memory.md"}:
+        return True
+    if ".javo-local" in path.parts or path.parts[0] in PRIVATE_ROOTS:
+        return True
+    if path.suffix.lower() in PRIVATE_SUFFIXES:
+        return True
+    return name.endswith((
+        ".enc.lock", ".dpapi.lock",
+        ".db-journal", ".db-wal", ".db-shm",
+        ".sqlite-journal", ".sqlite-wal", ".sqlite-shm",
+        ".sqlite3-journal", ".sqlite3-wal", ".sqlite3-shm",
+    ))
+
+
 def scan_repo() -> int:
     findings: list[str] = []
     files_scanned = 0
 
-    for path in ROOT.rglob("*"):
-        if any(part in IGNORE_DIRS for part in path.parts):
+    # Git defines the sharing boundary. Check tracked paths, including ones
+    # force-added despite .gitignore, without opening ignored user data.
+    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+    for name in filter(None, tracked.decode("utf-8").split("\0")):
+        relative = Path(name)
+        if is_private_file(relative):
+            findings.append(f"TRACKED_PRIVATE_FILE: {relative}")
             continue
+        path = ROOT / relative
         if not path.is_file():
             continue
-        if path.name == ".env":
-            findings.append(f"COMMITTED_ENV_FILE: {path.relative_to(ROOT)}")
-            continue
-        if path.suffix.lower() not in SCAN_EXTS and path.name != ".env.example":
+        if path.suffix.lower() not in SCAN_EXTS and path.name not in ENV_TEMPLATES:
             continue
         if path.resolve() == Path(__file__).resolve():
             continue
@@ -75,7 +90,7 @@ def scan_repo() -> int:
         for item in findings:
             print(f"FINDING: {item}", file=sys.stderr)
         return 1
-    print("SECURITY_SCAN_OK: 0 leaked secrets or committed .env files.")
+    print("SECURITY_SCAN_OK: No recognized secrets or private files in tracked paths.")
     return 0
 
 
