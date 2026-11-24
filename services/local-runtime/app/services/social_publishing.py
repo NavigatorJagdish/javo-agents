@@ -182,7 +182,10 @@ async def publish(snapshot, token, attempt_id, media, guard=None):
         )
         if verified.get("id") != identifier:
             raise HTTPException(502, "Facebook receipt could not be independently read back")
-        return {"id": identifier, "status": "published"}
+        return {
+            "id": identifier,
+            "status": "submitted" if kind in {"video", "reel"} else "published",
+        }
     if platform == "instagram":
         data = {"caption": caption}
         url = public_media_url(options.get("public_media_url") or snapshot.get("file_url"))

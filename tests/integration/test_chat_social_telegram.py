@@ -430,4 +430,6 @@ def test_reviewed_photo_video_paths_use_actual_adapter_contracts(
         )
         sent = client.post(prefix + "/publish", json={"mode": "live", "fingerprint": fp})
         assert sent.status_code == 200, sent.text
-        assert sent.json()["status"] == "published"
+        assert sent.json()["status"] == (
+            "submitted" if platform == "facebook" and extension == "mp4" else "published"
+        )
