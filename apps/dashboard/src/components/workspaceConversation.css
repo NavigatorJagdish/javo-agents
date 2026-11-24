@@ -1,0 +1,49 @@
+.javo-chat {
+  width: min(100%, 880px);
+  margin-inline: auto;
+  display: grid;
+  gap: 16px;
+  padding: clamp(8px, 2.5vw, 28px) 0;
+}
+.javo-chat-top, .javo-chat-top-actions, .javo-chat-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.javo-chat-top { justify-content: space-between; }
+.javo-chat-top h1 { font-size: 30px; font-weight: 650; letter-spacing: -.055em; }
+.javo-chat-top-actions button, .javo-chat-prompts button, .javo-chat-read {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, currentColor 19%, transparent);
+  border-radius: 12px;
+  min-height: 38px;
+  padding: 5px 11px;
+  font-size: .83rem;
+}
+.javo-chat button:hover:not(:disabled) { border-color: #a38956; }
+.javo-chat button:disabled { opacity: .55; }
+.javo-chat button[aria-pressed="true"] { background: #c8b184; color: #18140f; }
+.javo-chat-welcome { padding: clamp(28px, 8vh, 96px) 0 22px; text-align: center; }
+.javo-chat-welcome h2 { font-size: clamp(30px, 6vw, 62px); line-height: 1.07; letter-spacing: -.06em; font-weight: 650; }
+.javo-chat-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 22px; }
+.javo-chat-messages { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; max-height: 55vh; overflow: auto; padding: 8px 6px; }
+.javo-chat-turn { min-width: 0; max-width: 94%; border-radius: 18px; padding: 14px 16px; background: color-mix(in srgb, currentColor 4%, transparent); }
+.javo-chat-turn.user { align-self: flex-end; background: color-mix(in srgb, #c8b184 16%, transparent); }
+.javo-chat-speaker { font-size: .75rem; font-weight: 650; margin-bottom: 6px; }
+.javo-chat-read { margin-top: 12px; min-height: 30px; }
+.javo-chat-composer { width: 100%; max-width: none; margin: 0; }
+.javo-chat-tools { flex-wrap: wrap; gap: 8px; }
+.javo-chat-footer { font-size: .78rem; }
+.javo-chat-footer span { flex: 1 1 200px; overflow-wrap: anywhere; }
+.javo-chat-footer a, .javo-chat-footer button { text-decoration: underline; text-underline-offset: 3px; }
+.javo-chat-notice, .javo-gemini-setup, .javo-runtime-details {
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 14px;
+  padding: 14px;
+}
+.javo-runtime-details { max-width: 880px; margin-inline: auto; }
+.javo-runtime-details summary { cursor: pointer; }

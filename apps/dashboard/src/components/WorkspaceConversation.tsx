@@ -1,0 +1,255 @@
+import './workspaceConversation.css';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, Mic, Square, Settings2, Plus, Volume2 } from 'lucide-react';
+import {ConversationAudio,speakReply} from './ConversationAudio';
+import { Link, useNavigate } from 'react-router-dom';
+import { putWorkspaceDraft, type WorkspaceMode } from './workspaceDraft';
+import {useQuery} from '@tanstack/react-query';
+import { Button } from '@javo/design-system';
+import { GeminiTestSetup } from './GeminiTestSetup';
+import { ApiError, apiRequest, apiMediaRequest } from '../api/client';
+import { useQueryClient } from '@tanstack/react-query';
+
+
+interface Turn { role: 'user' | 'assistant'; text: string; source?: string }
+interface Reply {
+  intent: string; response_text: string; action_taken: string | null;
+  requires_confirmation: boolean; data: { provider?: string; model?: string };
+}
+
+type Provider = 'gemini' | 'openai';
+export function WorkspaceConversation() {
+  const [voiceMode, setVoiceMode] = useState(false);
+  const [showSetup, setShowSetup] = useState(false);
+  const [captureActive, setCaptureActive] = useState(false);
+  const transcriptEnd = useRef<HTMLDivElement>(null);
+  const queries = useQueryClient();
+  const navigate = useNavigate();
+  const defaults=useQuery({queryKey:['runtime-settings'],queryFn:()=>apiRequest<{default_ai_provider:string}>('/api/settings/'),retry:false});
+  const providers = useQuery({
+    queryKey: ['runtime-providers'], retry: false,
+    queryFn: () => apiRequest<Array<{name: string; model: string; enabled: boolean; has_api_key: boolean}>>('/api/settings/ai-providers'),
+  });
+  const geminiTest = useQuery({
+    queryKey: ['gemini-test'], retry: false,
+    queryFn: () => apiRequest<{enabled: boolean}>('/api/settings/gemini-test'),
+  });
+  const configured = (name: string) => providers.data?.find(item => item.name === name && item.enabled && item.has_api_key);
+  const preferred = defaults.data?.default_ai_provider === 'openai' ? 'openai' : 'gemini';
+  const alternative = preferred === 'gemini' ? 'openai' : 'gemini';
+  const chosen: Provider = configured(preferred) ? preferred : configured(alternative) ? alternative : 'gemini';
+  const [input, setInput] = useState('');
+  const [history, setHistory] = useState<Turn[]>([]);
+  const [provider, setProvider] = useState('');
+  const selectedProvider = provider || chosen;
+  const [language, setLanguage] = useState('hinglish');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [audioUrl,setAudioUrl]=useState('');
+  const audioRef=useRef('');
+  const [pending, setPending] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
+  const context = useRef<Turn[]>([]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; abort.current?.abort(); window.speechSynthesis?.cancel(); if(audioRef.current)URL.revokeObjectURL(audioRef.current); };
+  }, []);
+
+  useEffect(() => {
+    if (history.length) transcriptEnd.current?.scrollIntoView({block: 'nearest'});
+  }, [history]);
+
+  function stopAudio() {
+    window.speechSynthesis?.cancel();
+    document.getElementById('workspace-reply-audio')?.querySelector('audio')?.pause();
+  }
+
+  function resetConversation() {
+    stopAudio();
+    setHistory([]);
+    context.current = [];
+    setPending(null);
+    setNotice('');
+    if (audioRef.current) URL.revokeObjectURL(audioRef.current);
+    audioRef.current = '';
+    setAudioUrl('');
+  }
+
+  const send = async (text: string, confirmed = false, controls = voiceMode) => {
+    const clean = text.trim();
+    if (!clean || abort.current) return;
+    const controller = new AbortController();
+    abort.current = controller;
+    stopAudio();
+    setBusy(true); setNotice(''); setPending(null); setInput('');
+    if (!confirmed) setHistory(previous => [...previous, { role: 'user' as const, text: clean }].slice(-40));
+    try {
+      const last=context.current.filter(turn=>turn.role==='assistant').at(-1);
+      const wantsWave=/^(?:convert (?:it|this|that|the last reply) (?:to|into) (?:audio|speech)|isko audio (?:mein |me )?(?:badlo|banao)|audio banao)[.!?]*$/i.test(clean);
+      const wantsRead=/^(?:read (?:it|that|the last reply)(?: aloud)?|speak (?:it|that|the last reply))[.!?]*$/i.test(clean);
+      if(wantsWave||wantsRead){
+        if(!last){setNotice('Send a message first, then ask to read or convert the reply.');return;}
+        if(wantsRead){speakReply(last.text,language);setNotice('Reading the last reply using your device voice.');return;}
+        if(last.text.length>800){setNotice('This reply exceeds the 800-character audio limit. Shorten it or edit it in Voice Studio; nothing was truncated or generated.');return;}
+        const response=await apiMediaRequest('/api/voice/tts',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({text:last.text,language})});
+        const blob=await response.blob();
+        if(!mounted.current||controller.signal.aborted)return;
+        if(audioRef.current)URL.revokeObjectURL(audioRef.current);
+        audioRef.current=URL.createObjectURL(blob);setAudioUrl(audioRef.current);setNotice('Audio generated from the last reply. Play or download it below.');return;
+      }
+      // Context is session-only, bounded, and contains only completed text exchanges.
+      const reply = await apiRequest<Reply>(controls ? '/api/chat/command' : '/api/chat/message', {
+        method: 'POST', signal: controller.signal,
+        body: { transcript: clean, confirmed, provider:selectedProvider, language,
+          history: context.current.slice(-4).map(turn => ({ role: turn.role, text: turn.text.slice(0, 2000) })) },
+      });
+      if (!mounted.current || controller.signal.aborted) return;
+      if (reply.action_taken) void queries.invalidateQueries({ queryKey: ['runtime-control'] });
+      const source = reply.intent === 'assistant_text'
+        ? `${reply.data.provider === 'gemini' ? 'Gemini' : 'OpenAI'} · ${reply.data.model}`
+        : reply.action_taken ? `Runtime result · ${reply.action_taken}` : 'Information';
+      const assistant: Turn = { role: 'assistant', text: reply.response_text, source };
+      setHistory(previous => [...previous, assistant].slice(-40));
+      if (reply.intent === 'assistant_text') {
+        context.current = [...context.current, { role: 'user', text: clean } as Turn, assistant].slice(-4);
+      }
+      if (reply.requires_confirmation) setPending(clean);
+      if(voiceMode&&!reply.requires_confirmation){try{speakReply(reply.response_text,language);}catch{setNotice("Reply received. Device speech playback is unavailable; use Voice Studio for export.");}}
+    } catch (error) {
+      if (!mounted.current) return;
+      setInput(current=>current||clean);
+      if (controller.signal.aborted) setNotice('Request cancelled. Check runtime status for any control changes.');
+      else {
+        const detail = error instanceof ApiError ? (error.detail as { detail?: unknown })?.detail : null;
+        setNotice(typeof detail === 'string' ? detail : 'Runtime unavailable. Connect to the local runtime and retry.');
+      }
+    } finally {
+      if (abort.current === controller) abort.current = null;
+      if (mounted.current) setBusy(false);
+    }
+  };
+
+  const selected = configured(selectedProvider);
+  const creativeDraft = input.trim() || context.current.at(-1)?.text || '';
+  function openDraft(mode: WorkspaceMode) {
+    try {
+      putWorkspaceDraft(mode, creativeDraft);
+      navigate(mode === 'voice' ? '/voice-studio' : '/studio');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not open the draft.');
+    }
+  }
+  return (
+    <section className="javo-chat" aria-label="Javo creative workspace">
+      <div className="javo-chat-top">
+        <div>
+          <p className="workspace-eyebrow">Your creative workspace</p>
+          <h1>Javo</h1>
+        </div>
+        <div className="javo-chat-top-actions">
+          <button type="button" onClick={() => {resetConversation(); setInput('');}} disabled={busy || captureActive}><Plus size={16}/> New chat</button>
+          <button type="button" disabled={busy || captureActive} aria-expanded={showSetup} onClick={() => setShowSetup(value => !value)}><Settings2 size={16}/> API setup</button>
+        </div>
+      </div>
+
+      {showSetup && <GeminiTestSetup onSaved={() => {
+        resetConversation();
+        setProvider('gemini');
+        setShowSetup(false);
+        setNotice('Gemini test mode saved. Send a short message to test your key.');
+      }}/>}
+
+      {history.length === 0 ? <div className="javo-chat-welcome">
+        <h2>What are we working on?</h2>
+        <div className="javo-chat-prompts">
+          {[
+            ['Draft a caption', 'Help me draft a short caption. Ask me about the topic and audience first.'],
+            ['Plan a video', 'Help me outline a short video. Ask me what it should cover.'],
+            ['Review an idea', 'Help me review an idea. Ask for the idea and what I want it to achieve.'],
+          ].map(([label, prompt]) => <button key={label} type="button" disabled={busy || captureActive} onClick={() => setInput(prompt)}>{label}</button>)}
+        </div>
+      </div> : <div className="javo-chat-messages" role="log" aria-label="Companion conversation" aria-live="polite">
+        {history.map((turn, index) => <article key={index} className={'javo-chat-turn ' + turn.role}>
+          <p className="javo-chat-speaker">{turn.role === 'user' ? 'You' : turn.source ?? 'Javo'}</p>
+          <p className="whitespace-pre-wrap break-words">{turn.text}</p>
+          {turn.role === 'assistant' && <button type="button" className="javo-chat-read" onClick={() => {
+            try {stopAudio(); speakReply(turn.text, language);} catch {setNotice('Device speech is unavailable.');}
+          }}><Volume2 size={14}/> Read aloud</button>}
+        </article>)}
+        <div ref={transcriptEnd}/>
+      </div>}
+
+      {audioUrl && <div id="workspace-reply-audio" className="space-y-2">
+        <audio controls src={audioUrl} aria-label="Generated reply audio"/>
+        <a className="text-sm underline" href={audioUrl} download="javo-reply.wav">Download reply WAV</a>
+      </div>}
+
+      {notice && <p role="status" className="javo-chat-notice">{notice}</p>}
+      {pending && <div className="flex gap-2">
+        <Button disabled={busy} onClick={() => void send(pending, true, true)}>Confirm resume</Button>
+        <Button variant="ghost" onClick={() => setPending(null)}>Dismiss</Button>
+      </div>}
+
+      <form className="workspace-composer javo-chat-composer" onSubmit={event => {event.preventDefault(); void send(input);}}>
+        <label htmlFor="workspace-prompt" className="sr-only">Workspace prompt</label>
+        <textarea id="workspace-prompt" aria-label="Companion message" placeholder="Message Javo…" rows={2}
+          value={input} maxLength={8000} disabled={busy || captureActive}
+          onChange={event => setInput(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void send(input);
+            }
+          }}/>
+        <div className="workspace-composer-toolbar javo-chat-tools">
+          <label className="workspace-mode-select">
+            <span className="sr-only">Companion provider</span>
+            <select aria-label="Companion provider" value={selectedProvider} disabled={busy || captureActive}
+              onChange={event => {setProvider(event.target.value); resetConversation();}}>
+              <option value="gemini">Gemini{geminiTest.data?.enabled ? ' · Free Tier test' : ''}</option>
+              <option value="openai">OpenAI</option>
+            </select>
+          </label>
+          <label className="workspace-mode-select">
+            <span className="sr-only">Companion language</span>
+            <select aria-label="Companion language" value={language} disabled={busy || captureActive} onChange={event => setLanguage(event.target.value)}>
+              <option value="hinglish">Hinglish</option><option value="hi">हिन्दी</option><option value="en">English</option>
+            </select>
+          </label>
+          <div className="javo-chat-top-actions ml-auto">
+            <button type="button" aria-pressed={voiceMode} disabled={busy} onClick={() => {
+              setVoiceMode(value => !value);
+              setPending(null);
+              stopAudio();
+            }}><Mic size={17}/> Voice</button>
+            {busy ? <button className="workspace-submit" type="button" aria-label="Cancel" onClick={() => abort.current?.abort()}><Square size={16}/></button>
+              : <button className="workspace-submit" type="submit" aria-label="Send" disabled={!input.trim() || captureActive}><ArrowUp size={20}/></button>}
+          </div>
+        </div>
+      </form>
+
+      {voiceMode && <div className="javo-chat-voice">
+        <ConversationAudio language={language} busy={busy} onActiveChange={setCaptureActive}
+          onTranscript={text => {void send(text, false, true);}} onError={setNotice}/>
+        <div className="flex flex-wrap gap-1">
+          {['Runtime status', 'Pause autopilot', 'Resume autopilot', 'Emergency stop'].map(command =>
+            <Button key={command} variant="ghost" disabled={busy || captureActive} onClick={() => void send(command, false, true)}>{command}</Button>)}
+        </div>
+      </div>}
+      <div className="javo-chat-footer">
+        <span>{selected ? selected.model : 'Connect a provider to start'} · {voiceMode ? 'Voice replies on' : 'Text replies'}</span>
+        {history.length > 0 && <button type="button" onClick={stopAudio}>Stop audio</button>}
+        <Link to="/workflows">Workflows</Link>
+        <Link to="/voice-studio">Audio tools</Link>
+        {creativeDraft && <details>
+          <summary className="cursor-pointer">Use draft in studio</summary>
+          <div className="flex flex-wrap gap-2 py-2">
+            {(['voice','image','video'] as const).map(mode =>
+              <button key={mode} type="button" className="capitalize" disabled={busy || captureActive} onClick={() => openDraft(mode)}>{mode}</button>)}
+          </div>
+        </details>}
+      </div>
+    </section>
+  );
+}

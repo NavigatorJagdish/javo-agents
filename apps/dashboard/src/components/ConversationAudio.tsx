@@ -15,9 +15,14 @@ export function speakReply(text:string,language='hinglish'){
 
 type Recognition = {lang:string;interimResults:boolean;continuous:boolean;start:()=>void;abort:()=>void;onresult:((e:{results:{isFinal:boolean;0:{transcript:string}}[]})=>void)|null;onerror:(()=>void)|null;onend:(()=>void)|null};
 
-export function ConversationAudio({onTranscript,busy,onError,language}:{language:string;onTranscript:(text:string)=>void;busy:boolean;onError:(text:string)=>void}){
+export function ConversationAudio({onTranscript,busy,onError,language,onActiveChange}:{onActiveChange?:(active:boolean)=>void;language:string;onTranscript:(text:string)=>void;busy:boolean;onError:(text:string)=>void}){
   const [listening,setListening]=useState(false),[browserConsent,setBrowserConsent]=useState(false),[engine,setEngine]=useState('local');
   const [transcribing,setTranscribing]=useState(false);
+  const [requesting,setRequesting]=useState(false);
+  useEffect(()=>{
+    onActiveChange?.(listening || requesting || transcribing);
+    return ()=>onActiveChange?.(false);
+  },[onActiveChange,listening,requesting,transcribing]);
   const live=useRef(true),sequence=useRef(0),stop=useRef<((discard?:boolean)=>void)|null>(null),abort=useRef<AbortController|null>(null);
   useEffect(()=>{live.current=true;return()=>{live.current=false;sequence.current++;stop.current?.(true);abort.current?.abort();window.speechSynthesis?.cancel();};},[]);
   async function begin(){
@@ -36,7 +41,8 @@ export function ConversationAudio({onTranscript,busy,onError,language}:{language
       stop.current=()=>{sequence.current++;recognition.abort();finish();};
       try{recognition.start();setListening(true);timer=window.setTimeout(()=>stop.current?.(true),30000);}catch{finish();onError('Microphone recognition could not start.');}return;
     }
-    stop.current=()=>{sequence.current++;stop.current=null;};
+    setRequesting(true);
+    stop.current=()=>{sequence.current++;stop.current=null;setRequesting(false);};
     let stream:MediaStream|undefined,context:AudioContext|undefined;
     try{
       stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});
@@ -51,19 +57,28 @@ export function ConversationAudio({onTranscript,busy,onError,language}:{language
         if(!live.current)return;setListening(false);
         if(discard||!samples)return;
         const controller=new AbortController();abort.current=controller;setTranscribing(true);
-        const body=new FormData();body.append('file',encodeWave(chunks,rate),'voice-chat.wav');body.append('language','auto');
-        void apiMediaRequest('/api/voice/transcribe',{method:'POST',body,signal:controller.signal}).then(async r=>{const result=await r.json() as {text:string};if(live.current&&!controller.signal.aborted)onTranscript(result.text);}).catch(e=>{if(live.current)onError(errorText(e));}).finally(()=>{abort.current=null;if(live.current)setTranscribing(false);});
+        const body=new FormData();body.append('file',encodeWave(chunks,rate),'voice-chat.wav');body.append('language',language==='hinglish'?'auto':language);body.append('conversation','true');
+        void apiMediaRequest('/api/voice/transcribe',{method:'POST',body,signal:controller.signal}).then(async r=>{const result=await r.json() as {text:string};if(live.current&&!controller.signal.aborted)onTranscript(result.text);}).catch(e=>{if(live.current&&!controller.signal.aborted)onError(errorText(e));}).finally(()=>{abort.current=null;if(live.current)setTranscribing(false);});
       };
       const timer=window.setTimeout(()=>finish(),30000);
       processor.onaudioprocess=e=>{const chunk=e.inputBuffer.getChannelData(0).slice(0,Math.max(0,rate*30-samples));chunks.push(chunk);samples+=chunk.length;if(samples>=rate*30)finish();};
       stop.current=finish;setListening(true);
-    }catch{stop.current=null;stream?.getTracks().forEach(t=>t.stop());void context?.close();if(live.current)onError('Microphone capture failed. Check permission and use a typed message if unavailable.');}
+    }catch{
+      stream?.getTracks().forEach(t=>t.stop());
+      if(context && context.state!=='closed')void context.close();
+      if(live.current && attempt===sequence.current){
+        stop.current=null;
+        onError('Microphone capture failed. Check permission and use a typed message if unavailable.');
+      }
+    }finally{
+      if(live.current && attempt===sequence.current)setRequesting(false);
+    }
   }
   return <section className="space-y-3 rounded-2xl border border-slate-300 p-4 dark:border-white/15" aria-label="Voice conversation controls">
-    <p className="text-sm">Speak to chat and use supported runtime commands. Replies are spoken in this mode. Voice Studio remains separate for edited audio and WAV exports.</p>
-    <label className="block text-sm">Recognition engine <select aria-label="Voice chat recognition" className="rounded border bg-white p-2 dark:bg-slate-900" value={engine} disabled={listening||transcribing} onChange={e=>setEngine(e.target.value)}><option value="local">Local Whisper (if configured)</option><option value="browser">Browser recognition</option></select></label>
-    {engine==='browser'&&<label className="flex gap-2 text-sm"><input type="checkbox" disabled={listening||transcribing} checked={browserConsent} onChange={e=>setBrowserConsent(e.target.checked)}/>Allow browser recognition; microphone audio may be sent to the browser vendor.</label>}
-    <div className="flex flex-wrap gap-2"><Button disabled={busy||transcribing} onClick={()=>listening?stop.current?.():void begin()}>{listening?'Finish speaking':'Start voice chat'}</Button><Button variant="ghost" onClick={()=>{sequence.current++;stop.current?.(true);abort.current?.abort();window.speechSynthesis?.cancel();}}>Stop listening and speaking</Button></div>
-    <p role="status" className="text-xs text-slate-500">{listening?'Microphone active · max30seconds':transcribing?'Transcribing…':'Microphone off. Your final transcript is sent as a chat turn when you finish.'}</p>
+    <p className="text-sm">Record a turn and hear Javo’s reply in this conversation.</p>
+    <label className="block text-sm">Recognition engine <select aria-label="Voice chat recognition" className="rounded border bg-white p-2 dark:bg-slate-900" value={engine} disabled={listening||transcribing||requesting} onChange={e=>setEngine(e.target.value)}><option value="local">Local Whisper (if configured)</option><option value="browser">Browser recognition</option></select></label>
+    {engine==='browser'&&<label className="flex gap-2 text-sm"><input type="checkbox" disabled={listening||transcribing||requesting} checked={browserConsent} onChange={e=>setBrowserConsent(e.target.checked)}/>Allow browser recognition; microphone audio may be sent to the browser vendor.</label>}
+    <div className="flex flex-wrap gap-2"><Button disabled={busy||transcribing||requesting} onClick={()=>listening?stop.current?.():void begin()}>{listening?'Finish speaking':'Start voice chat'}</Button><Button variant="ghost" onClick={()=>{sequence.current++;stop.current?.(true);abort.current?.abort();window.speechSynthesis?.cancel();}}>Stop listening and speaking</Button></div>
+    <p role="status" className="text-xs text-slate-500">{listening?'Microphone active · up to 30 seconds':transcribing?'Transcribing…':'Microphone off. Your final transcript is sent as a chat turn when you finish.'}</p>
   </section>;
 }

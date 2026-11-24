@@ -1,12 +1,12 @@
 import {useEffect,useState} from 'react';
 
-export type WorkspaceMode = 'chat' | 'voice' | 'image' | 'video';
+export type WorkspaceMode = 'voice' | 'image' | 'video';
 export interface WorkspaceDraft {mode: WorkspaceMode; text: string}
 
 // A one-shot, tab-memory handoff. Prompts never enter URLs or localStorage.
 let pending: (WorkspaceDraft & {created: number}) | null = null;
 export function putWorkspaceDraft(mode: WorkspaceMode, text: string) {
-  const clean=text.trim(),limit=mode==='voice'?800:mode==='chat'?8000:2000;
+  const clean=text.trim(),limit=mode==='voice'?800:2000;
   if(!clean||clean.length>limit)throw new RangeError('Draft exceeds this studio’s text limit');
   pending={mode,text:clean,created:Date.now()};
 }

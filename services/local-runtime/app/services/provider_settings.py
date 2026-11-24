@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from urllib.parse import urlsplit
 
@@ -125,6 +126,11 @@ def update_provider(name: str, patch: dict) -> list[dict]:
     def mutate(document):
         current = document["providers"].get(name, {})
         document["providers"][name] = {**current, **patch}
+        if name == "gemini" and any(
+            field in patch and patch[field] != current.get(field)
+            for field in ("api_key", "enabled", "model")
+        ):
+            document["settings"].pop("gemini_test_key_hash", None)
 
     vault().update(mutate)
     return metadata()
@@ -149,9 +155,57 @@ def update_ai_settings(patch: dict) -> dict:
         and type(patch["cloud_execution_authorized"]) is not bool
     ):
         raise ValueError("Cloud activation requires an explicit boolean choice")
-    vault().update(lambda document: document["settings"].update(patch))
+
+    def save(document):
+        document["settings"].update(patch)
+        if patch.get("cloud_execution_authorized") is True:
+            document["settings"].pop("gemini_test_key_hash", None)
+
+    vault().update(save)
     return effective()["settings"]
 
 
 def remove_credentials(name: str) -> list[dict]:
     return update_provider(name, {"api_key": None, "enabled": False})
+
+
+GEMINI_TEST_MODEL = "gemini-2.5-flash-lite"
+GEMINI_TEST_DAILY_REQUESTS = 10
+
+
+def gemini_test_enabled(document):
+    provider = document["providers"]["gemini"]
+    key = provider["api_key"]
+    return bool(
+        provider["enabled"]
+        and key
+        and provider["model"] == GEMINI_TEST_MODEL
+        and document["settings"].get("gemini_test_key_hash")
+        == hashlib.sha256(key.encode()).hexdigest()
+    )
+
+
+def enable_gemini_test(key=None):
+    """Bind consent to the exact project key and the reviewed text model."""
+    existing = effective()["providers"]["gemini"]["api_key"]
+    key = key or existing
+    if not key or not re.fullmatch(r"[A-Za-z0-9_-]{20,256}", key):
+        raise ValueError("Enter a valid Gemini API key")
+
+    def save(document):
+        document["providers"]["gemini"] = {
+            "api_key": key,
+            "enabled": True,
+            "model": GEMINI_TEST_MODEL,
+        }
+        document["settings"].update(
+            default_ai_provider="gemini",
+            gemini_test_key_hash=hashlib.sha256(key.encode()).hexdigest(),
+            cloud_execution_authorized=False,
+        )
+
+    vault().update(save)
+
+
+def disable_gemini_test():
+    vault().update(lambda document: document["settings"].pop("gemini_test_key_hash", None))

@@ -23,7 +23,9 @@ HOSTS = {
 }
 
 
-async def official_json(method, url, *, timeout=20, include_headers=False, **kwargs):
+async def official_json(
+    method, url, *, timeout=20, include_headers=False, ai_errors=False, **kwargs
+):
     parsed = urlsplit(url)
     if (
         parsed.scheme != "https"
@@ -40,6 +42,16 @@ async def official_json(method, url, *, timeout=20, include_headers=False, **kwa
                 timeout=timeout, trust_env=False, follow_redirects=False
             ) as client:
                 async with client.stream(method, url, **kwargs) as response:
+                    if ai_errors and response.status_code in {400, 401, 403, 404, 429}:
+                        status = response.status_code
+                        message = {
+                            400: "Provider rejected the request or API key. Check the selected model and key.",
+                            401: "Provider rejected the API key. Replace it in Settings.",
+                            403: "This project cannot use the model. Check provider permissions and billing tier.",
+                            404: "This model is unavailable for this project. Check the selected model.",
+                            429: "Provider quota or rate limit reached. Check project usage before trying again.",
+                        }[status]
+                        raise HTTPException(status, message)
                     response.raise_for_status()
                     content = bytearray()
                     async for chunk in response.aiter_bytes():
@@ -54,6 +66,8 @@ async def official_json(method, url, *, timeout=20, include_headers=False, **kwa
                         if include_headers
                         else result
                     )
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(
             502,

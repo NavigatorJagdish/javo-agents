@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { BrainCircuit } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { ProviderEditor, type ProviderInfo } from '../../components/ProviderEditor';
+import { GeminiTestSetup } from '../../components/GeminiTestSetup';
 import {CloudActivation} from '../../components/CloudActivation';
 import { SetupStepCard } from './SetupStepCard';
 
@@ -16,8 +17,9 @@ export const AISetup: React.FC = () => {
     {(providers.isError || storage.isError) && <p role="alert">Saved configuration is unavailable. Check the runtime or recover its original encryption key.</p>}
     {storage.data?.available === false && <p role="alert">Encrypted storage is locked or unavailable. Configuration changes are disabled.</p>}
     {providers.data?.filter(p=>p.name!=='ollama').map(p=><ProviderEditor key={p.name} provider={p} available={storage.data?.available===true} onSaved={async()=>{await providers.refetch();}}/>)}
+    <GeminiTestSetup/>
     <CloudActivation/>
-    <p className="text-sm">Save your key, test its connection and explicitly enable usage limits. Voice Studio uses its separate speech engine; no local text model is needed.</p>
+    <p className="text-sm">Use Gemini Free Tier test for a free project. For paid API usage, configure limits and enable API activation.</p>
     <Link to="/settings" className="text-cyan-600 dark:text-cyan-300 underline">Open all provider settings</Link>
   </SetupStepCard>;
 };

@@ -1,3 +1,4 @@
+import { useAgentsQuery } from '../api/hooks';
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBeforeUnload, useBlocker } from "react-router-dom";
@@ -152,6 +153,7 @@ function FlowNode({ data, selected }: NodeProps<GraphNode>) {
 const nodeTypes = { workflow: FlowNode };
 
 export const Workflows: React.FC = () => {
+  const team = useAgentsQuery();
   const canvas = useRef<HTMLDivElement>(null);
   const flow = useRef<ReactFlowInstance<GraphNode, Edge> | null>(null);
   const [nodes, setNodes, changeNodes] = useNodesState<GraphNode>([]);
@@ -312,7 +314,7 @@ export const Workflows: React.FC = () => {
       kind === "ai_prompt"
         ? {
             prompt: "Draft a short caption for manual review.",
-            provider: "openai",
+            provider: "workspace",
             max_tokens: 128,
           }
         : kind === "delay"
@@ -350,10 +352,10 @@ export const Workflows: React.FC = () => {
       end = crypto.randomUUID();
     const config = {
       prompt: kind === 'hindi' ? 'Write a short natural Hindi voiceover in Devanagari from the supplied brief. Keep below600 characters. Do not invent facts or claim actions.' : kind === 'trends' ? 'Suggest three original content ideas using only supplied trend titles, sources and timestamps. State missing context. Never claim live social analytics or guaranteed popularity.' : "Draft a short caption for manual review.",
-      provider: "openai",
+      provider: "workspace",
       max_tokens: 128,
     };
-    setName(kind === 'hindi' ? 'Hindi voice script' : kind === 'trends' ? 'Source-labelled trend ideas' : "Local caption draft");
+    setName(kind === 'hindi' ? 'Hindi voice script' : kind === 'trends' ? 'Source-labelled trend ideas' : "Caption draft");
     setDescription('Review this saved text workflow before running. Audio/media rendering and publication are separate explicit operations.');
     setNodes([
       {
@@ -397,12 +399,42 @@ export const Workflows: React.FC = () => {
     setSelected(ai);
     setDirty(true);
   }
+  function specialistTemplate() {
+    blank();
+    const specs = [
+      {kind: 'trigger', label: 'Manual start', config: {}},
+      {kind: 'ai_prompt', label: 'Draft caption', config: {
+        prompt: 'Use the supplied brief and confirmed facts to write one caption.',
+        provider: 'workspace', specialist: 'content_factory', max_tokens: 384,
+      }},
+      {kind: 'ai_prompt', label: 'Check the caption', config: {
+        prompt: 'Review the previous caption against the supplied facts. Return the revised caption and a short note on any claims the owner should check.',
+        provider: 'workspace', specialist: 'quality_inspector', max_tokens: 512,
+      }},
+      {kind: 'approval', label: 'Review revised caption', config: {
+        instructions: 'Verify the revised caption and its claims. Approve to finish the run.',
+      }},
+      {kind: 'end', label: 'End', config: {}},
+    ];
+    const ids = specs.map(() => crypto.randomUUID());
+    setName('Caption draft and quality review');
+    setDescription('Draft a caption, check its claims, then review the revision.');
+    setNodes(specs.map((spec, index) => ({
+      id: ids[index], type: 'workflow', position: {x: 30 + index * 240, y: 90},
+      data: {...spec, entry: index === 0},
+    })));
+    setEdges(ids.slice(1).map((target, index) => ({id: crypto.randomUUID(), source: ids[index], target})));
+    setConfigs(Object.fromEntries(specs.map((spec, index) => [ids[index], JSON.stringify(spec.config, null, 2)])));
+    setTrigger(JSON.stringify({brief: 'Describe your audience, topic and verified facts.'}, null, 2));
+    setSelected(ids[1]);
+    setDirty(true);
+  }
   function conditionalTemplate() {
     const ids=Array.from({length:5},()=>crypto.randomUUID());
     const specs=[
       {kind:'trigger',label:'Manual start',config:{}},
       {kind:'condition',label:'Generate requested?',config:{source:'input',field:'generate',operator:'equals',value:true}},
-      {kind:'ai_prompt',label:'Draft caption',config:{prompt:'Draft a short original caption from the supplied brief for owner review.',provider:'openai',max_tokens:128}},
+      {kind:'ai_prompt',label:'Draft caption',config:{prompt:'Draft a short original caption from the supplied brief for owner review.',provider:'workspace',max_tokens:128}},
       {kind:'approval',label:'Review actual draft',config:{instructions:'Read the actual generated draft and supplied facts before approving continuation.'}},
       {kind:'end',label:'End',config:{}},
     ];
@@ -540,8 +572,7 @@ export const Workflows: React.FC = () => {
       <h1 className="text-3xl font-bold">Workflows</h1>
       <p className="text-sm">
         Save and reopen real graphs with revision history. Manual runs support
-        manual paths using Trigger, local AI Prompt, Delay, Condition, Approval and End. Other
-        nodes can be saved for planning; they do not execute. Generated text
+        manual paths using Trigger, AI Prompt, Delay, Condition, Approval and End. Generated text
         never publishes or performs an action.
       </p>
       <div className="flex flex-wrap gap-3 items-end">
@@ -597,6 +628,7 @@ export const Workflows: React.FC = () => {
         <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>template('hindi'))}>Use Hindi voice script template</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>template('trends'))}>Use trend ideas template</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(conditionalTemplate)}>Use conditional review template</Button>
+        <Button variant="secondary" disabled={busy} onClick={()=>guard(specialistTemplate)}>Use caption and quality review</Button>
       </div>
       {list.isError && (
         <p role="alert">
@@ -784,24 +816,6 @@ export const Workflows: React.FC = () => {
             >{`Add ${title(kind)}${supported.has(kind) ? "" : " (save only)"}`}</Button>
           ))}
       </div>
-      <details className="rounded-xl border border-slate-300 dark:border-white/20 p-3">
-        <summary className="cursor-pointer text-sm">
-          More planning nodes · execution unavailable
-        </summary>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {kinds
-            .filter((kind) => !supported.has(kind))
-            .map((kind) => (
-              <Button
-                key={kind}
-                size="sm"
-                variant="secondary"
-                disabled={busy || nodes.length >= 64}
-                onClick={() => add(kind)}
-              >{`Add ${title(kind)} (save only)`}</Button>
-            ))}
-        </div>
-      </details>
       <div
         ref={canvas}
         className="h-[430px] sm:h-[500px] border rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-950"
@@ -901,6 +915,32 @@ export const Workflows: React.FC = () => {
                   />
                   Manual starting node
                 </label>
+                {selectedNode.data.kind === 'ai_prompt' && (() => {
+                  let current: Record<string, unknown>;
+                  try {
+                    const parsed = JSON.parse(configs[selected] ?? '{}');
+                    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+                    current = parsed;
+                  } catch { return null; }
+                  function change(patch: Record<string, unknown>) {
+                    setConfigs(previous => ({...previous, [selected]: JSON.stringify({...current, ...patch}, null, 2)}));
+                    setDirty(true);
+                  }
+                  return <div className="grid gap-2 sm:grid-cols-2">
+                    <Field label="AI node provider"><select className={inputClass} value={String(current.provider ?? 'ollama')}
+                      onChange={event => change({provider: event.target.value})}>
+                      <option value="workspace">Default provider</option><option value="gemini">Gemini</option><option value="openai">OpenAI</option>
+                      {(!current.provider || current.provider === 'ollama') && <option value="ollama">Legacy Ollama</option>}
+                    </select></Field>
+                    <Field label="AI Team specialist"><select className={inputClass} value={String(current.specialist ?? '')}
+                      onChange={event => change({specialist: event.target.value || undefined,
+                        ...((!current.provider || current.provider === 'ollama') && event.target.value ? {provider:'workspace'} : {})})}>
+                      <option value="">General AI prompt</option>
+                      {team.data?.filter(agent => agent.draft_label).map(agent =>
+                        <option key={agent.agent_key} value={agent.agent_key} disabled={!agent.is_enabled}>{agent.draft_label}</option>)}
+                    </select></Field>
+                  </div>;
+                })()}
                 <Field label="Node configuration (JSON)">
                   <textarea
                     className={`${inputClass} font-mono`}
@@ -916,7 +956,7 @@ export const Workflows: React.FC = () => {
                   />
                 </Field>
                 <p className="text-xs text-slate-500">
-                  AI Prompt: prompt, provider="openai" or "gemini", max_tokens (1–1024).
+                  AI Prompt: instruction, provider and optional specialist. Output limit: 1–1024 tokens.
                   Delay: seconds (0–30). Trigger/End: empty object. Do not put
                   credentials in graph configuration.
                   Conditions read bounded input fields or previous output using equals, not_equals, contains or exists. Approval requires review instructions.
@@ -1164,11 +1204,11 @@ export const Workflows: React.FC = () => {
         onClose={() => {
           if (!run.isPending) setReview(false);
         }}
-        title="Review manual local run"
+        title="Review manual run"
       >
         <p className="mb-3 text-sm">
           Run saved revision {saved?.revision} of {saved?.name}? This uses its
-          fixed graph snapshot, may generate local AI advice and has no
+          fixed graph snapshot, may send the brief to the selected provider and has no
           publishing or other action tools. Earlier saved output may be passed
           to the next AI node. Results are saved in the local database.
         </p>

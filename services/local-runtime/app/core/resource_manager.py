@@ -1,14 +1,12 @@
-"""Resource manager: CPU/RAM monitoring, model loading/unloading, queue-based scheduling."""
+"""Resource manager: CPU/RAM monitoring and queue-based scheduling."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
-import httpx
 import psutil
 
 from app.config import get_settings
@@ -52,7 +50,6 @@ class ResourceManager:
         self._pending_ids: set[str] = set()
         self._futures: dict[str, asyncio.Future] = {}
         self._queue: asyncio.Queue = asyncio.Queue(maxsize=settings.max_queue_size)
-        self._loaded_models: dict[str, datetime] = {}
         self._workers: list[asyncio.Task] = []
         self._executions: dict[str, asyncio.Task] = {}
         self._state_store = state_store or ControlStateStore(settings.control_state_path)
@@ -122,7 +119,6 @@ class ResourceManager:
             active_tasks=len(self._active_tasks),
             queued_tasks=len(self._pending_ids - self._active_tasks)
             + len(getattr(self, "_interactive_pending", set()) - self._active_tasks),
-            loaded_models=list(self._loaded_models),
         )
 
     def can_accept_work(self) -> tuple[bool, str]:
@@ -253,36 +249,6 @@ class ResourceManager:
         self._emergency_stopped = False
         if self._resume_event:
             self._resume_event.set()
-
-    async def load_ollama_model(self, model_name: str) -> dict[str, Any]:
-        """Warm/load an Ollama model into memory."""
-        settings = get_settings()
-        url = f"{settings.ollama_base_url.rstrip('/')}/api/generate"
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                res = await client.post(
-                    url, json={"model": model_name, "keep_alive": "10m", "stream": False}
-                )
-                res.raise_for_status()
-            self._loaded_models[model_name] = datetime.now(timezone.utc)
-            return {"status": "loaded", "model": model_name}
-        except Exception as exc:
-            logger.warning("Failed to load Ollama model %s: %s", model_name, exc)
-            return {"status": "error", "model": model_name, "error": str(exc)}
-
-    async def unload_ollama_model(self, model_name: str) -> dict[str, Any]:
-        """Unload an Ollama model from RAM/VRAM by setting keep_alive=0."""
-        settings = get_settings()
-        url = f"{settings.ollama_base_url.rstrip('/')}/api/generate"
-        try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                res = await client.post(url, json={"model": model_name, "keep_alive": 0})
-                res.raise_for_status()
-            self._loaded_models.pop(model_name, None)
-            return {"status": "unloaded", "model": model_name}
-        except Exception as exc:
-            logger.warning("Failed to unload Ollama model %s: %s", model_name, exc)
-            return {"status": "error", "model": model_name, "error": str(exc)}
 
     def trigger_emergency_stop(self) -> int:
         """Cancel queued/cooperative in-flight work; remote side effects cannot be undone."""

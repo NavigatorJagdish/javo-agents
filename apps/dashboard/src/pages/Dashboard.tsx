@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../api/client';
 import { useHealthQuery } from '../api/hooks';
-import {WorkspaceComposer} from '../components/WorkspaceComposer';
+import {WorkspaceConversation} from '../components/WorkspaceConversation';
 type SystemInfo = { cpu_percent: number; ram_percent: number; ram_total_mb: number;
   resource_profile: { name: string; max_concurrent_agents: number; memory_headroom_mb: number; basis: string } };
 export function Dashboard() {
@@ -9,8 +9,8 @@ export function Dashboard() {
   const system = useQuery({ queryKey: ['system'], queryFn: () => apiRequest<SystemInfo>('/api/health/system'), refetchInterval: 15000, retry: false });
   const schedules = useQuery({ queryKey: ['schedules'], queryFn: () => apiRequest<Array<{ id: string; status: string; scheduled_at: string }>>('/api/content/schedule'), retry: false });
   return <section className="space-y-6 text-slate-900 dark:text-slate-100">
-    <WorkspaceComposer/>
-    <header className="workspace-runtime-heading"><div><p className="workspace-eyebrow">Your local foundation</p><h2 className="text-2xl font-semibold">Local runtime</h2></div><p className="text-sm text-slate-500">Measured status. Live publishing is not connected.</p></header>
+    <WorkspaceConversation/>
+    <details className="javo-runtime-details"><summary><h2 className="inline text-sm font-medium">Local runtime</h2></summary><div className="mt-4 space-y-4">
     {(health.isError || system.isError || schedules.isError) && <p role="alert" className="rounded border border-red-500 p-4">Some data could not be loaded. Check the runtime and authorization.</p>}
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {[
@@ -33,5 +33,6 @@ export function Dashboard() {
         <ul className="mt-3 space-y-2">{schedules.data?.map(item => <li key={item.id} className="break-all">{item.id} · {item.status} · {item.scheduled_at}</li>)}</ul>}
       <p className="mt-4 text-sm text-slate-500">Approval is bound to content and destination. Mock dispatch creates an explicitly simulated receipt.</p>
     </article>
+    </div></details>
   </section>;
 }

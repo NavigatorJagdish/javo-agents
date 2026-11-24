@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.core.local_identity import OWNER_IDS
+from app.services.specialist_drafts import BRIEFS
 from app.models.workflow import NodeType, Workflow, WorkflowRevision
 
 
@@ -228,7 +229,7 @@ def conditional_review_template():
             "Draft caption",
             {
                 "prompt": "Draft a short original caption from the supplied brief for owner review.",
-                "provider": "openai",
+                "provider": "workspace",
                 "max_tokens": 128,
             },
         ),
@@ -330,15 +331,21 @@ def execution_plan(definition):
         elif node.node_type == NodeType.AI_PROMPT:
             ai_count += 1
             if (
-                set(config) - {"prompt", "provider", "max_tokens"}
+                set(config) - {"prompt", "provider", "max_tokens", "specialist"}
                 or not isinstance(config.get("prompt"), str)
                 or not 1 <= len(config["prompt"].strip()) <= 8000
             ):
                 raise ValueError("AI Prompt needs nonempty prompt text up to8000 characters")
-            if config.get("provider", "ollama") not in {"ollama", "openai", "gemini"}:
+            if config.get("provider", "ollama") not in {"ollama", "openai", "gemini", "workspace"}:
                 raise ValueError(
                     "Choose an explicitly configured OpenAI or Gemini provider (legacy local graphs retain Ollama)"
                 )
+            if "specialist" in config and (
+                not isinstance(config["specialist"], str)
+                or config["specialist"] not in BRIEFS
+                or config.get("provider", "ollama") == "ollama"
+            ):
+                raise ValueError("Select an available AI Team specialist and a cloud provider")
             tokens = config.get("max_tokens", 256)
             if type(tokens) is not int or not 1 <= tokens <= 1024:
                 raise ValueError("AI Prompt token limit must be between1 and1024")

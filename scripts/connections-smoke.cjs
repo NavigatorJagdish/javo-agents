@@ -26,7 +26,7 @@ const fs=require('node:fs');
     await page.getByRole('button',{name:'Save API activation and limits',exact:true}).click();
     await page.getByText(/API activation and limits saved/).waitFor();
     await page.evaluate(()=>location.hash='/chat');
-    await page.getByRole('heading',{name:'Javo Chat',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Javo',exact:true}).waitFor();
     await page.getByLabel('Companion language').selectOption('en');
     await page.getByLabel('Companion message').fill('hello ordinary chat');
     await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -47,10 +47,37 @@ const fs=require('node:fs');
     await page.getByLabel('Generated reply audio').waitFor();
     await page.getByRole('link',{name:'Download reply WAV',exact:true}).waitFor();
     assert.equal(writes.filter(url=>url.endsWith('/api/voice/tts')).length,1);
-    await page.evaluate(()=>location.hash='/voice-chat');
-    await page.getByRole('heading',{name:'Javo Voice Chat',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Voice',exact:true}).click();
+    await page.getByText(answer,{exact:true}).waitFor();
     await page.getByRole('button',{name:'Start voice chat',exact:true}).waitFor();
     assert.equal(await page.getByRole('heading',{name:'Voice studio',exact:true}).count(),0);
+    await page.getByRole('button',{name:'Voice',exact:true}).click();
+    await page.getByRole('button',{name:'API setup',exact:true}).click();
+    await page.getByLabel('Gemini API key',{exact:true}).fill('synthetic-Gemini-test-key-for-browser');
+    await page.getByRole('checkbox',{name:/My Gemini project/}).check();
+    await page.getByRole('button',{name:'Save and enable Gemini test',exact:true}).click();
+    await page.getByText(/Gemini test mode saved/).waitFor();
+    await page.getByLabel('Companion message').fill('hello free tier');
+    await page.getByRole('button',{name:'Send',exact:true}).click();
+    await page.getByText('Fixture Gemini reply: hello free tier',{exact:true}).waitFor();
+    await page.evaluate(()=>{
+      // Synthetic browser recognition produces one voice turn in the same conversation.
+      window.SpeechRecognition=class {
+        start(){queueMicrotask(()=>{
+          this.onresult?.({results:[{isFinal:true,0:{transcript:'voice follow-up'}}]});
+          this.onend?.();
+        });}
+        abort(){this.onend?.();}
+      };
+    });
+    await page.getByRole('button',{name:'Voice',exact:true}).click();
+    await page.getByLabel('Voice chat recognition').selectOption('browser');
+    await page.getByRole('checkbox',{name:/Allow browser recognition/}).check();
+    await page.getByRole('button',{name:'Start voice chat',exact:true}).click();
+    await page.getByText('Fixture Gemini reply: voice follow-up',{exact:true}).waitFor();
+    await page.getByText('Fixture Gemini reply: hello free tier',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__spoken.at(-1)),'Fixture Gemini reply: voice follow-up');
+    assert.equal(new URL(page.url()).hash,'#/');
     await page.evaluate(()=>location.hash='/voice-studio');
     await page.getByRole('heading',{name:'Voice studio',exact:true}).waitFor();
     assert.equal(await page.getByLabel('Companion message').count(),0);
@@ -91,6 +118,6 @@ const fs=require('node:fs');
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'Mobile overflow');
     assert.deepEqual(errors,[]);
-    console.log('CLOUD_CHAT_OPTIONAL_AUDIO_SEPARATE_VOICE_TELEGRAM_THREE_SOCIAL_API_UI_OK');
+    console.log('DASHBOARD_GEMINI_FREE_TEXT_VOICE_TELEGRAM_THREE_SOCIAL_API_UI_OK');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

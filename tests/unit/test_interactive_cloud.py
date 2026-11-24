@@ -20,6 +20,13 @@ async def test_emergency_cancels_chat_without_cancelling_telegram_parent(tmp_pat
     monkeypatch.setattr(manager, "get_metrics", lambda: SimpleNamespace(memory_available_mb=1024))
     monkeypatch.setattr(chat, "get_resource_manager", lambda: manager)
     monkeypatch.setattr(chat, "selected_provider", lambda provider: "openai")
+    monkeypatch.setattr(
+        chat.provider_settings,
+        "effective",
+        lambda: {
+            "providers": {"openai": {"enabled": True, "api_key": "synthetic-key"}},
+        },
+    )
     started = asyncio.Event()
 
     async def generate(*args, **kwargs):

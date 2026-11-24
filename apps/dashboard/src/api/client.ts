@@ -133,6 +133,7 @@ export interface AgentDto {
   is_enabled: boolean;
   status: 'idle' | 'running' | 'paused' | 'error' | 'disabled';
   supported_actions: string[];
+  draft_label?: string | null;
 }
 
 export interface AgentExecutionDto {

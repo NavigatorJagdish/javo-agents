@@ -1,6 +1,7 @@
 import React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ProviderEditor, type ProviderInfo } from '../components/ProviderEditor';
+import {GeminiTestSetup} from '../components/GeminiTestSetup';
 import {CloudActivation} from '../components/CloudActivation';
 import { apiRequest, ApiError } from '../api/client';
 import { Sun, Moon, Database, Download, Info } from 'lucide-react';
@@ -100,7 +101,7 @@ export const Settings: React.FC = () => {
         {(settings.isError || providers.isError || storage.isError) && <p role="alert">Runtime settings unavailable. No example values are substituted.</p>}
         <p>Daily budget: {budget(settings.data?.ai_daily_budget)}</p>
         <p>Monthly budget: {budget(settings.data?.ai_monthly_budget)}</p>
-        <p>Use OpenAI or Gemini for chat. Ollama is not required for text, Voice Chat or Voice Studio. Saving a key makes no generation request.</p>
+        <p>Choose the provider for Dashboard chat, AI Team drafts and workflow nodes set to Default provider.</p>
         {!storage.data?.available && <p role="status">Encrypted provider storage is unavailable or locked. Configure a persistent encryption key on this runtime or recover its Windows user profile.</p>}
         <p>Storage protection: {storage.data?.protection ?? 'Unavailable'}</p>
         <label className="block">Default AI provider
@@ -117,6 +118,7 @@ export const Settings: React.FC = () => {
           } catch { addToast('AI defaults not saved', 'Runtime did not confirm the change.', 'error'); }
           finally { setSavingDefaults(false); }
         }}>Save AI default</Button>
+        <GeminiTestSetup/>
         <CloudActivation/>
         {providers.data?.filter(provider=>provider.name!=='ollama').map(provider => <ProviderEditor key={provider.name} provider={provider} available={storage.data?.available === true} onSaved={refreshProviders} />)}
 
@@ -131,8 +133,8 @@ export const Settings: React.FC = () => {
           <p>Reported tokens: {usage.data.total_tokens}</p>
           <p>Requests with unknown token counts: {usage.data.requests_with_unknown_token_usage}</p>
           <p>Attempts: {usage.data.total_attempts} · Failed: {usage.data.failed_requests} · Unresolved: {usage.data.unresolved_requests}</p>
-          <p>Recorded API charges today: {budget(usage.data.daily_spend_usd)} · This month: {budget(usage.data.monthly_spend_usd)}</p>
-          <p>Unresolved reserved charges: {budget(usage.data.unresolved_reserved_usd)}</p>
+          <p>Estimated API cost today: {budget(usage.data.daily_spend_usd)} · This month: {budget(usage.data.monthly_spend_usd)}</p>
+          <p>Unresolved estimated cost held for reservations: {budget(usage.data.unresolved_reserved_usd)}</p>
           <p className="text-slate-500">Saved since {new Date(usage.data.coverage_since).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST. Accounting periods use {usage.data.period_timezone}. Earlier process-only counters cannot be recovered. Local hardware and electricity costs are not included.</p>
         </div>}
       </Card>

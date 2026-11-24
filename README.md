@@ -10,10 +10,12 @@ Local-first, privacy-preserving multi-agent automation platform for creators, so
 
 ## Rebuild status
 
+[Dashboard chat and Gemini testing](docs/DASHBOARD_CHAT.md) covers the unified workspace, Gemini test setup, the AI Team and reviewed workflow nodes.
+
 This is an unfinished development build. [Draft PR #5](https://github.com/NavigatorJagdish/javo-agents/pull/5)
 contains authenticated controls, durable pause/stop, reviewed content approval,
 timed simulation receipts and encrypted snapshots. The C037 increment adds
-cloud text chat, separate Voice Chat/Voice Studio, a paired Telegram bot and
+cloud text chat, voice conversation in Dashboard and Audio Tools, a paired Telegram bot and
 reviewed official API publishing for Facebook Pages, Instagram Professional and YouTube.
 See [current setup and verification boundaries](docs/CHAT_SOCIAL_TELEGRAM_SETUP.md).
 Real accounts still require owner credentials and platform permissions. Windows CI has verified the standalone runtime, packaged app and

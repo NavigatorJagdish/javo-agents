@@ -338,3 +338,41 @@ async def list_backups() -> list[BackupInfo]:
             )
         )
     return backups
+
+
+class GeminiTestSetup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_key: SecretStr | None = Field(default=None, max_length=256)
+    confirmed_free_project: bool = Field(strict=True)
+
+
+@router.get("/gemini-test")
+def get_gemini_test():
+    return {
+        "enabled": provider_settings.gemini_test_enabled(provider_settings.effective()),
+        "model": provider_settings.GEMINI_TEST_MODEL,
+        "daily_requests": provider_settings.GEMINI_TEST_DAILY_REQUESTS,
+    }
+
+
+@router.put("/gemini-test")
+def save_gemini_test(body: GeminiTestSetup):
+    if not body.confirmed_free_project:
+        raise HTTPException(
+            422, "Confirm your Gemini project is on the Free tier without active billing."
+        )
+    try:
+        provider_settings.enable_gemini_test(
+            body.api_key.get_secret_value().strip() if body.api_key else None
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    except VaultUnavailable:
+        raise HTTPException(503, "Encrypted provider storage is unavailable.") from None
+    return get_gemini_test()
+
+
+@router.delete("/gemini-test")
+def stop_gemini_test():
+    provider_settings.disable_gemini_test()
+    return get_gemini_test()

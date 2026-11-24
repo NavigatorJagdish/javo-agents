@@ -47,7 +47,7 @@ const assert = require('node:assert/strict');
     await page.setViewportSize({ width: 1360, height: 900 });
     // Normal chat is separate from audio and from explicit runtime commands.
     await page.evaluate(() => { location.hash = '/chat'; });
-    await page.getByRole('heading', { name: 'Javo Chat', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Javo', exact: true }).waitFor();
     let conversation = page.getByRole('log', { name: 'Companion conversation' });
     assert.equal(await page.getByRole('heading',{name:'Voice studio',exact:true}).count(),0);
     assert.equal(await page.getByRole('button',{name:'Resume autopilot',exact:true}).count(),0);
@@ -60,18 +60,17 @@ const assert = require('node:assert/strict');
     if(!process.env.JAVO_RUNTIME_EXE){
       await sendAdvice('Write a short test caption');
       await conversation.getByText('Fixture Javo reply: Write a short test caption; prior turns: 0',{exact:true}).waitFor();
-      await conversation.getByText(/AI advice · openai/).waitFor();
+      await conversation.getByText(/OpenAI ·/).waitFor();
       await sendAdvice('Make the draft shorter');
       await conversation.getByText('Fixture Javo reply: Make the draft shorter; prior turns: 2',{exact:true}).waitFor();
       assert(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes('short test caption'));
     } else {
       // Frozen acceptance has no external-service injection or paid credentials.
       await sendAdvice('No cloud activation means no request',503);
-      await page.getByRole('status').filter({hasText:/Check the saved API key/}).waitFor();
+      await page.getByRole('status').filter({hasText:/Connect an API key/}).waitFor();
       assert.equal(await page.getByLabel('Companion message').inputValue(),'No cloud activation means no request');
     }
-    await page.evaluate(() => { location.hash = '/voice-chat'; });
-    await page.getByRole('heading',{name:'Javo Voice Chat',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Voice',exact:true}).click();
     conversation=page.getByRole('log',{name:'Companion conversation'});
     await page.getByRole('button',{name:'Emergency stop',exact:true}).click();
     await conversation.getByText('Runtime result · emergency_stopped',{exact:true}).waitFor();
@@ -81,7 +80,7 @@ const assert = require('node:assert/strict');
     assert.equal((await paused.json()).emergency_stopped,true,'Resume ran before confirmation');
     await page.getByRole('button',{name:'Confirm resume',exact:true}).click();
     await conversation.getByText('Runtime result · resumed',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'Clear conversation',exact:true}).click();
+    await page.getByRole('button',{name:'New chat',exact:true}).click();
     assert.equal(await conversation.getByText(/Runtime result/).count(),0);
     console.log('SEPARATE_CHAT_VOICE_REAL_CONTROLS_AND_PROVIDER_GATE_OK');
     // Exercise loading of separate JS/CSS chunks without reloading the owner session.

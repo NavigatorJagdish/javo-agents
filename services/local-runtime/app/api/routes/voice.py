@@ -298,7 +298,10 @@ async def text_to_speech(body: TTSRequest, request: Request):
 
 @router.post("/transcribe")
 async def transcribe_audio(
-    request: Request, file: UploadFile = File(...), language: str = Form(default="auto")
+    request: Request,
+    file: UploadFile = File(...),
+    language: str = Form(default="auto"),
+    conversation: bool = Form(default=False),
 ):
     try:
         if language not in {"auto", "en", "hi"}:
@@ -312,7 +315,12 @@ async def transcribe_audio(
         data = await file.read(3 * 1024 * 1024 + 1)
         if len(data) > 3 * 1024 * 1024:
             raise HTTPException(413, "Recording exceeds3MiB; use a shorter mono WAV")
-        return await _await_connected(request, speech.transcribe(data, language))
+        operation = (
+            speech.transcribe(data, language, interactive=True)
+            if conversation
+            else speech.transcribe(data, language)
+        )
+        return await _await_connected(request, operation)
     except HTTPException:
         raise
     except Exception:

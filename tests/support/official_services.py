@@ -65,7 +65,13 @@ class OfficialServices:
                             {
                                 "content": {
                                     "parts": [
-                                        {"text": "Fixture Gemini reply: " + data["user_message"]}
+                                        {
+                                            "text": "Fixture Gemini reply: "
+                                            + data.get(
+                                                "user_message",
+                                                data.get("brief", data.get("instruction", "")),
+                                            )
+                                        }
                                     ]
                                 }
                             }

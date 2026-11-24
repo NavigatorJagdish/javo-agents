@@ -1,5 +1,7 @@
 # Chat, voice conversation and official account setup
 
+**Dashboard update:** Use [Dashboard chat and Gemini testing](DASHBOARD_CHAT.md) for current conversation and API setup. The social and Telegram instructions below still apply.
+
 Owner request C037/C038 · 23 November 2026. Facebook Pages, Instagram Professional and YouTube are the first supported live publishing destinations. This guide describes the new implementation; live account acceptance still requires your own credentials and permissions.
 
 ## 1. Start and configure API chat

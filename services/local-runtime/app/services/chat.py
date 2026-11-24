@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 from app.core.ai_router import get_ai_router
+from app.core.usage_ledger import BudgetDenied
 from app.core.resource_manager import get_resource_manager, WorkAdmissionRefused
 from app.services import provider_settings
 
@@ -28,6 +29,11 @@ def selected_provider(provider=None):
 
 async def reply(text, history, provider=None, language="hinglish"):
     name = selected_provider(provider)
+    config = provider_settings.effective()["providers"].get(name, {})
+    if not config.get("enabled") or not config.get("api_key"):
+        raise HTTPException(
+            503, "Connect an API key using API setup on the Dashboard, or Settings."
+        )
     if name not in ("openai", "gemini"):
         raise HTTPException(422, "Choose OpenAI or Gemini for chat")
     prompt = json.dumps({"previous_turns": history, "user_message": text}, ensure_ascii=False)
@@ -68,6 +74,8 @@ async def reply(text, history, provider=None, language="hinglish"):
         if asyncio.current_task().cancelling():
             raise
         raise HTTPException(409, "Chat was stopped. No automatic resend was made.") from None
+    except BudgetDenied as error:
+        raise HTTPException(429, str(error)) from None
     except HTTPException:
         raise
     except Exception:

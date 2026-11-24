@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, Badge, Button, Modal } from '@javo/design-system';
-import { apiClient, apiRequest, type GoalDto } from '../api/client';
+import { apiClient, apiRequest, ApiError, type GoalDto } from '../api/client';
 import {
   useAgentsQuery,
   useGoalsQuery,
@@ -10,6 +10,12 @@ import {
 
 function SavedResult({ value }: { value: Record<string, unknown> }) {
   const goal = value.goal as GoalDto | undefined;
+  if (typeof value.text === 'string') return (
+    <div className="mt-3 space-y-2">
+      <p className="text-xs text-slate-500">Draft · {String(value.provider)} · {String(value.model)}</p>
+      <p className="whitespace-pre-wrap break-words text-sm">{value.text}</p>
+    </div>
+  );
   const usage = value.usage as
     | {
         total_requests?: number;
@@ -50,8 +56,7 @@ function SavedResult({ value }: { value: Record<string, unknown> }) {
           {usage.requests_with_unknown_token_usage ?? 'Unavailable'}
         </p>
         <p>
-          Cloud execution is disabled. This summary does not activate a provider
-          or spend money.
+          Read from this profile’s saved API usage ledger.
         </p>
       </div>
     );
@@ -68,6 +73,9 @@ export const AITeam: React.FC = () => {
   const [selectedKey, setSelectedKey] = useState('');
   const [goalOffset, setGoalOffset] = useState(0);
   const [goalId, setGoalId] = useState('');
+  const [brief, setBrief] = useState('');
+  const [showUnavailable, setShowUnavailable] = useState(false);
+  const runnableCount = agents.data?.filter(agent => agent.supported_actions.length).length;
   const selected = agents.data?.find(
     (agent) => agent.agent_key === selectedKey,
   );
@@ -114,7 +122,7 @@ export const AITeam: React.FC = () => {
   });
   const filtered =
     agents.data?.filter((agent) =>
-      `${agent.name} ${agent.description ?? ''}`
+      (showUnavailable || agent.supported_actions.length > 0) && `${agent.name} ${agent.description ?? ''}`
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
     ) ?? [];
@@ -123,9 +131,7 @@ export const AITeam: React.FC = () => {
       <div>
         <h1 className="text-2xl font-bold">AI Team</h1>
         <p className="mt-1 text-sm text-slate-500">
-          {agents.data?.length ?? '—'} registered modules. Supported operations
-          have real execution receipts; registration alone does not mean a
-          feature is complete.
+          {runnableCount ?? '—'} specialists with runnable tasks. Draft work uses your saved API provider.
         </p>
       </div>
       <label className="block">
@@ -137,6 +143,10 @@ export const AITeam: React.FC = () => {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)}/>
+        Show archived and unavailable roles
       </label>
       {agents.isPending && (
         <p role="status">Loading saved agent definitions…</p>
@@ -166,7 +176,7 @@ export const AITeam: React.FC = () => {
                       : 'info'
                 }
               >
-                {agent.is_enabled ? agent.status : 'disabled'}
+                {!agent.supported_actions.length ? 'unavailable' : agent.is_enabled ? agent.status : 'disabled'}
               </Badge>
             </div>
             <p className="text-sm mt-3">{agent.description}</p>
@@ -174,9 +184,9 @@ export const AITeam: React.FC = () => {
               Version {agent.version}
             </p>
             <p className="text-sm mt-3">
-              {agent.supported_actions.length
+              {agent.draft_label ?? (agent.supported_actions.length
                 ? `Available: ${agent.supported_actions.join(', ').replaceAll('_', ' ')}`
-                : 'Execution is not yet available for this module.'}
+                : 'Execution is unavailable for this role.')}
             </p>
             <div className="flex flex-wrap gap-2 mt-4">
               <Button
@@ -184,6 +194,7 @@ export const AITeam: React.FC = () => {
                 onClick={() => {
                   setSelectedKey(agent.agent_key);
                   setGoalId('');
+                  setBrief('');
                   run.reset();
                   cancel.reset();
                 }}
@@ -192,7 +203,7 @@ export const AITeam: React.FC = () => {
               </Button>
               <Button
                 variant="ghost"
-                disabled={toggle.isPending}
+                disabled={toggle.isPending || !agent.supported_actions.length}
                 onClick={() =>
                   toggle.mutate({
                     id: agent.agent_key,
@@ -227,9 +238,9 @@ export const AITeam: React.FC = () => {
             ) : (
               <>
                 <p className="text-sm">
-                  Available operations read local saved data. They do not call a
-                  model, publish content, modify account settings or activate
-                  spending.
+                  {selected.draft_label
+                    ? 'Your brief goes to your default API provider. The run saves an editable draft for review.'
+                    : 'This operation reads saved local data.'}
                 </p>
                 {control.isError && (
                   <p role="alert">Runtime control state is unavailable.</p>
@@ -283,25 +294,31 @@ export const AITeam: React.FC = () => {
                     </div>
                   </div>
                 )}
+                {selected.draft_label && <label className="block text-sm">
+                  Task brief
+                  <textarea className="mt-1 block w-full rounded-lg border bg-transparent p-3" rows={5}
+                    maxLength={6000} value={brief} onChange={event => setBrief(event.target.value)}/>
+                </label>}
                 <Button
                   disabled={
                     !selected.is_enabled ||
                     !control.data ||
                     run.isPending ||
                     control.data?.emergency_stopped ||
-                    (selected.agent_key === 'goal_persistence' && !goalId)
+                    (selected.agent_key === 'goal_persistence' && !goalId) ||
+                    (!!selected.draft_label && !brief.trim())
                   }
                   onClick={() =>
                     run.mutate({
                       key: selected.agent_key,
                       payload:
-                        selected.agent_key === 'goal_persistence'
+                        selected.draft_label ? { action: 'draft', brief } : selected.agent_key === 'goal_persistence'
                           ? { action: 'summary', goal_id: goalId }
                           : { action: 'summary' },
                     })
                   }
                 >
-                  Queue saved summary
+                  {selected.draft_label ? `Queue ${selected.draft_label.toLowerCase()}` : 'Queue saved summary'}
                 </Button>
                 {run.isSuccess && (
                   <p role="status">
@@ -311,8 +328,9 @@ export const AITeam: React.FC = () => {
                 )}
                 {run.isError && (
                   <p role="alert">
-                    Operation was not queued. Check runtime controls and
-                    selected data.
+                    {run.error instanceof ApiError && typeof (run.error.detail as {detail?: unknown})?.detail === 'string'
+                      ? (run.error.detail as {detail: string}).detail
+                      : 'Operation could not be queued. Check runtime controls and selected data.'}
                   </p>
                 )}
               </>

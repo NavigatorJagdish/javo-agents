@@ -433,3 +433,119 @@ def test_reviewed_photo_video_paths_use_actual_adapter_contracts(
         assert sent.json()["status"] == (
             "submitted" if platform == "facebook" and extension == "mp4" else "published"
         )
+
+
+def test_gemini_test_key_is_bound_and_zero_paid_budget_is_supported(owner_runtime, official):
+    factory, path = owner_runtime
+    key = "synthetic-gemini-free-project-key"
+    with factory() as client:
+        setup = "/api/settings/gemini-test"
+        assert (
+            client.put(setup, json={"api_key": key, "confirmed_free_project": False}).status_code
+            == 422
+        )
+        saved = client.put(setup, json={"api_key": key, "confirmed_free_project": True})
+        assert saved.status_code == 200 and saved.json()["enabled"]
+        assert (
+            key not in saved.text
+            and key.encode() not in (path.parent / "providers.enc").read_bytes()
+        )
+        settings = client.get("/api/settings/").json()
+        assert settings["ai_daily_budget"] == 0 and not settings["cloud_execution_authorized"]
+        for _ in range(saved.json()["daily_requests"]):
+            reply = client.post("/api/chat/message", json={"transcript": "test free tier"})
+            assert reply.status_code == 200, reply.text
+        stopped = client.post("/api/chat/message", json={"transcript": "one more"})
+        assert stopped.status_code == 429
+        assert sum(url.endswith(":generateContent") for _, _, url in official.calls) == 10
+        assert (
+            client.put(
+                "/api/settings/ai-providers/gemini", json={"api_key": "synthetic-other-project-key"}
+            ).status_code
+            == 200
+        )
+        assert client.get(setup).json()["enabled"] is False
+        assert (
+            client.post("/api/chat/message", json={"transcript": "must not fall back"}).status_code
+            == 503
+        )
+        assert sum(url.endswith(":generateContent") for _, _, url in official.calls) == 10
+
+
+def test_gemini_specialist_and_reviewed_workflow_node_return_real_drafts(owner_runtime, official):
+    factory, _ = owner_runtime
+    with factory() as client:
+        assert (
+            client.put(
+                "/api/settings/gemini-test",
+                json={
+                    "api_key": "synthetic-gemini-free-project-key",
+                    "confirmed_free_project": True,
+                },
+            ).status_code
+            == 200
+        )
+        assert client.post("/api/security/resume").status_code == 200
+        agent = "/api/agents/content_factory"
+        draft = client.post(
+            agent + "/run",
+            json={
+                "task_data": {
+                    "action": "draft",
+                    "brief": "Draft a caption for a keyboard tutorial.",
+                }
+            },
+        )
+        assert draft.status_code == 202, draft.text
+        wait_until(
+            lambda: any(
+                row["status"] == "completed" for row in client.get(agent + "/executions").json()
+            )
+        )
+        receipt = client.get(agent + "/executions").json()[0]["outputs"]
+        assert receipt["text"] == "Fixture Gemini reply: Draft a caption for a keyboard tutorial."
+        assert receipt["actions_executed"] is False
+        graph = client.post(
+            "/api/workflows/",
+            json={
+                "name": "Specialist draft",
+                "nodes": [
+                    {
+                        "id": "start",
+                        "node_type": "trigger",
+                        "label": "Start",
+                        "is_entry_point": True,
+                    },
+                    {
+                        "id": "draft",
+                        "node_type": "ai_prompt",
+                        "label": "Caption",
+                        "config": {
+                            "prompt": "Write a caption about piano.",
+                            "provider": "workspace",
+                            "specialist": "content_factory",
+                        },
+                    },
+                    {"id": "end", "node_type": "end", "label": "End"},
+                ],
+                "edges": [
+                    {"source_node_id": "start", "target_node_id": "draft"},
+                    {"source_node_id": "draft", "target_node_id": "end"},
+                ],
+            },
+        ).json()
+        url = "/api/workflows/" + graph["id"] + "/execute"
+        body = {"expected_revision": graph["revision"], "fingerprint": graph["fingerprint"]}
+        queued = client.post(url, json=body)
+        assert queued.status_code == 202, queued.text
+        run = "/api/workflows/executions/" + queued.json()["id"]
+        wait_until(lambda: client.get(run).json()["status"] == "completed")
+        value = next(
+            event["output"]
+            for event in client.get(run).json()["execution_log"]
+            if event["node_type"] == "ai_prompt" and event["event"] == "completed"
+        )
+        assert value["text"] == "Fixture Gemini reply: Write a caption about piano."
+        assert value["specialist"] == "content_factory" and value["provider"] == "gemini"
+        assert client.post(agent + "/disable").status_code == 200
+        assert client.post(url, json=body).status_code == 409

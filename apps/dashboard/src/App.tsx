@@ -46,7 +46,6 @@ const Analytics = lazy(() =>
 const Approvals = lazy(() =>
   import("./pages/Approvals").then((module) => ({ default: module.Approvals })),
 );
-const Chat = lazy(()=>import('./pages/Chat').then(module=>({default:module.Chat})));
 const Voice = lazy(() =>
   import("./pages/Voice").then((module) => ({ default: module.Voice })),
 );
@@ -150,9 +149,9 @@ const router = createHashRouter(
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/approvals" element={<Approvals />} />
         <Route path="/voice" element={<Navigate to="/voice-studio" replace/>} />
-        <Route path="/chat" element={<Chat/>} />
+        <Route path="/chat" element={<Navigate to="/" replace/>} />
         <Route path="/telegram" element={<Telegram/>} />
-        <Route path="/voice-chat" element={<Chat voiceMode/>} />
+        <Route path="/voice-chat" element={<Navigate to="/" replace/>} />
         <Route path="/voice-studio" element={<Voice/>} />
         <Route path="/studio" element={<Studio />} />
         <Route path="/github" element={<GitHub />} />

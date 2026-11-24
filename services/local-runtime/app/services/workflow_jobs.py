@@ -19,6 +19,7 @@ from app.core.ai_router import get_ai_router
 from app.core.local_identity import LOCAL_OWNER, OWNER_IDS
 from app.core.resource_manager import get_resource_manager, WorkAdmissionRefused
 from app.core.runtime_lease import RuntimeLease
+from app.core.usage_ledger import BudgetDenied
 from app.models.security import AuditAction, AuditLog
 from app.models.workflow import (
     Workflow,
@@ -30,6 +31,8 @@ from app.models.workflow import (
 )
 from app.services.workflow_graphs import bounded_json, execution_plan, fingerprint, condition_result
 from app.services.workflow_reviews import ReviewWait, at_gate, completed_events
+
+from app.services import specialist_drafts
 
 logger = logging.getLogger(__name__)
 AUTHORIZATION = {
@@ -110,14 +113,15 @@ async def enqueue(session, workflow, definition, revision, input_data, *, commit
         .limit(1)
     ):
         raise HTTPException(409, "This workflow already has a queued or running execution")
-    from app.services.provider_settings import effective
-
-    providers = effective()["providers"]
     ai_models = {}
     for node in definition.get("nodes", []):
         if node.get("node_type") == "ai_prompt":
-            provider = (node.get("config") or {}).get("provider", "ollama")
-            ai_models[node["id"]] = {"provider": provider, "model": providers[provider]["model"]}
+            config = node.get("config") or {}
+            ai_models[node["id"]] = specialist_drafts.model_selection(
+                config.get("provider", "ollama")
+            )
+            if config.get("specialist"):
+                await specialist_drafts.require_enabled(session, config["specialist"])
     now = datetime.now(timezone.utc)
     run = Run(
         id=str(uuid4()),
@@ -357,11 +361,19 @@ class WorkflowWorker:
                     },
                     ensure_ascii=False,
                 )
+                selection = value.get("ai_models", {}).get(node.id, {})
+                specialist_drafts.require_same_mode(selection)
+                specialist = config.get("specialist")
+                system = "Draft text for a reviewed workflow. Return editable text. You have no tools and cannot perform external actions."
+                if specialist:
+                    async with db.async_session_factory() as session:
+                        await specialist_drafts.require_enabled(session, specialist)
+                    system = specialist_drafts.system_prompt(specialist)
                 response = await get_ai_router().generate(
                     envelope,
-                    system_prompt="Draft text for a manually reviewed workflow. Return text only. You have no tools and cannot perform actions or verify platform results.",
-                    provider=config.get("provider", "ollama"),
-                    model=value.get("ai_models", {}).get(node.id, {}).get("model"),
+                    system_prompt=system,
+                    provider=selection.get("provider", config.get("provider", "ollama")),
+                    model=selection.get("model"),
                     fallback_to_local=False,
                     max_tokens=config.get("max_tokens", 256),
                 )
@@ -374,6 +386,7 @@ class WorkflowWorker:
                     "model": response.model,
                     "tokens_reported": response.total_tokens if response.usage_reported else None,
                     "actions_executed": False,
+                    **({"specialist": specialist} if specialist else {}),
                 }
             elif node.node_type == NodeType.DELAY:
                 await asyncio.sleep(config["seconds"])
@@ -467,12 +480,15 @@ class WorkflowWorker:
             await self._finish(
                 key, State.CANCELLED, "Execution cancelled, archived or no longer authorized"
             )
+        except (HTTPException, BudgetDenied) as error:
+            detail = error.detail if isinstance(error, HTTPException) else str(error)
+            await self._finish(key, State.FAILED, detail)
         except Exception as error:
             logger.warning("Local workflow segment failed (%s)", type(error).__name__)
             await self._finish(
                 key,
                 State.FAILED,
-                "Execution failed, timed out or was interrupted. Check local model, resource headroom and saved inputs.",
+                "Execution failed, timed out or was interrupted. Check provider settings, resource headroom and saved inputs.",
             )
         finally:
             self._operation = self._active_id = None

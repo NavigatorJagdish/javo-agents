@@ -59,15 +59,17 @@ class AIRouter:
         return UsageLedger(path)
 
     def get_provider_status(self) -> dict[str, Any]:
-        settings = provider_settings.effective()["settings"]
+        configuration = provider_settings.effective()
+        settings = configuration["settings"]
         providers = {
             item["name"]: {**item, "local": item["name"] == "ollama"}
             for item in provider_settings.metadata()
         }
         usage = self._ledger().summary()
         usage["cloud_execution_enabled"] = settings.get("cloud_execution_authorized", False)
+        usage["gemini_test_enabled"] = provider_settings.gemini_test_enabled(configuration)
         usage["cost_basis"] = (
-            "Conservative reviewed text prices; provider invoices remain authoritative."
+            "Estimated equivalent API cost, including Gemini test traffic. Check the provider for actual charges."
         )
         usage.update(
             daily_budget_usd=settings["ai_daily_budget"],
@@ -81,6 +83,10 @@ class AIRouter:
 
     def _check_budget(self, provider: str) -> None:
         if provider == AIProvider.OLLAMA.value:
+            return
+        if provider == "gemini" and provider_settings.gemini_test_enabled(
+            provider_settings.effective()
+        ):
             return
         if (
             provider_settings.vault().read()["settings"].get("cloud_execution_authorized")
@@ -101,7 +107,13 @@ class AIRouter:
             return 0.0
         from app.services.cloud_pricing import cost
 
-        return cost(provider, model, prompt_tokens, completion_tokens) / 1_000_000
+        test_estimate = provider == "gemini" and provider_settings.gemini_test_enabled(
+            provider_settings.effective()
+        )
+        return (
+            cost(provider, model, prompt_tokens, completion_tokens, test_estimate=test_estimate)
+            / 1_000_000
+        )
 
     async def generate(
         self,
@@ -115,7 +127,8 @@ class AIRouter:
         fallback_to_local: bool = False,
     ) -> AIResponse:
         """Route a text generation request with privacy firewall and budget checks."""
-        settings = provider_settings.effective()["settings"]
+        configuration = provider_settings.effective()
+        settings = configuration["settings"]
         chosen_provider = provider or settings["default_ai_provider"]
         if chosen_provider not in provider_settings.PROVIDERS:
             raise ValueError("Unsupported AI provider")
@@ -168,6 +181,13 @@ class AIRouter:
                 raise
 
         config = self._provider_config(chosen_provider)
+        if chosen_provider != "ollama" and not config["api_key"]:
+            from fastapi import HTTPException
+
+            raise HTTPException(409, "Save an API key for the selected provider.")
+        gemini_test = chosen_provider == "gemini" and provider_settings.gemini_test_enabled(
+            configuration
+        )
         if (
             chosen_provider == "openai"
             and config["base_url"].rstrip("/") != "https://api.openai.com/v1"
@@ -179,6 +199,14 @@ class AIRouter:
         # inference; no process-local counter can replace the durable record.
         reservation = {}
         selected_model = chosen_model or config["model"]
+        if gemini_test:
+            if selected_model != provider_settings.GEMINI_TEST_MODEL:
+                from fastapi import HTTPException
+
+                raise HTTPException(
+                    409, "Gemini test mode uses Flash-Lite. Review the selected model."
+                )
+            max_tok = min(max_tok, 1024)
         if chosen_provider != "ollama":
             from app.services.cloud_pricing import cost
 
@@ -189,12 +217,16 @@ class AIRouter:
                 selected_model,
                 len((sanitized_prompt + (sanitized_system or "")).encode("utf-8")) + 2048,
                 max_tok,
+                test_estimate=gemini_test,
             )
             reservation = dict(
                 estimate_microusd=maximum,
                 daily_budget_microusd=int(settings["ai_daily_budget"] * 1_000_000),
                 monthly_budget_microusd=int(settings["ai_monthly_budget"] * 1_000_000),
                 price_verified=True,
+                gemini_test_limit=provider_settings.GEMINI_TEST_DAILY_REQUESTS
+                if gemini_test
+                else 0,
             )
         if not ledger.reserve(request_id, chosen_provider, selected_model, **reservation):
             raise RuntimeError("Duplicate dispatch blocked")
@@ -206,11 +238,11 @@ class AIRouter:
                 )
             elif chosen_provider == AIProvider.GEMINI.value:
                 resp = await self._call_gemini(
-                    sanitized_prompt, sanitized_system, chosen_model, temperature, max_tok
+                    sanitized_prompt, sanitized_system, selected_model, temperature, max_tok
                 )
             elif chosen_provider == AIProvider.OPENAI.value:
                 resp = await self._call_openai(
-                    sanitized_prompt, sanitized_system, chosen_model, temperature, max_tok
+                    sanitized_prompt, sanitized_system, selected_model, temperature, max_tok
                 )
             else:
                 raise ValueError("Unsupported AI provider")
@@ -326,7 +358,7 @@ class AIRouter:
         from app.services.official_http import official_json
 
         data = await official_json(
-            "POST", url, json=body, headers={"x-goog-api-key": api_key}, timeout=60
+            "POST", url, json=body, headers={"x-goog-api-key": api_key}, timeout=60, ai_errors=True
         )
 
         candidates = data.get("candidates", [])
@@ -393,7 +425,12 @@ class AIRouter:
         from app.services.official_http import official_json
 
         data = await official_json(
-            "POST", f"{base_url}/chat/completions", headers=headers, json=payload, timeout=60
+            "POST",
+            f"{base_url}/chat/completions",
+            headers=headers,
+            json=payload,
+            timeout=60,
+            ai_errors=True,
         )
 
         choices = data.get("choices", [])
@@ -424,21 +461,6 @@ class AIRouter:
             usage_reported=reported,
             raw=data,
         )
-
-    async def check_ollama_health(self) -> dict[str, Any]:
-        """Check if local Ollama daemon is reachable and list loaded models."""
-        settings = get_settings()
-        base_url = (
-            self._provider_config("ollama").get("base_url", settings.ollama_base_url).rstrip("/")
-        )
-        try:
-            async with httpx.AsyncClient(timeout=3.0) as client:
-                res = await client.get(f"{base_url}/api/tags")
-                res.raise_for_status()
-                models = [m.get("name") for m in res.json().get("models", [])]
-                return {"reachable": True, "models": models}
-        except Exception as exc:
-            return {"reachable": False, "error": str(exc), "models": []}
 
 
 _ai_router: Optional[AIRouter] = None

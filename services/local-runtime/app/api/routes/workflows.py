@@ -221,7 +221,7 @@ async def node_types():
         "end": {},
         "ai_prompt": {
             "prompt": "Draft a short original caption from the supplied brief.",
-            "provider": "openai",
+            "provider": "workspace",
             "max_tokens": 256,
         },
         "delay": {"seconds": 1},
@@ -237,7 +237,7 @@ async def node_types():
             "execution_available": kind.value in SUPPORTED_NODES,
             "default_config": defaults.get(kind.value, {}),
             "owner_review_required": True,
-            "message": "Supported bounded manual local-text node"
+            "message": "Supported manual workflow node"
             if kind.value in SUPPORTED_NODES
             else "Planning node only in the native executor. Use a separately configured reviewed n8n path where supported; this node is never silently executed.",
         }
@@ -286,7 +286,7 @@ async def workflow_templates():
                         "label": name,
                         "position_x": 300,
                         "position_y": 90,
-                        "config": {"prompt": prompt, "provider": "openai", "max_tokens": 256},
+                        "config": {"prompt": prompt, "provider": "workspace", "max_tokens": 256},
                     },
                     {
                         "id": end,

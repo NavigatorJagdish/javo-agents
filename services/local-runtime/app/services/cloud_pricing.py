@@ -23,8 +23,8 @@ RATES = {
 VALID_UNTIL = date(2026, 11, 30)
 
 
-def cost(provider, model, input_tokens, output_tokens):
-    if date.today() > VALID_UNTIL or model not in RATES.get(provider, {}):
+def cost(provider, model, input_tokens, output_tokens, *, test_estimate=False):
+    if (not test_estimate and date.today() > VALID_UNTIL) or model not in RATES.get(provider, {}):
         raise ValueError(
             "This model needs a current reviewed price before cloud execution. Select a listed model."
         )

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import get_session
+from app.services.specialist_drafts import BRIEFS
 from app.services.agent_jobs import SUPPORTED_ACTIONS, cancel_execution, enqueue
 from app.models.agent import (
     AgentConfig,
@@ -59,6 +60,11 @@ class AgentSummary(BaseModel):
     def supported_actions(self) -> list[str]:
         return SUPPORTED_ACTIONS.get(self.agent_key, [])
 
+    @computed_field
+    @property
+    def draft_label(self) -> str | None:
+        return BRIEFS[self.agent_key][0] if self.agent_key in BRIEFS else None
+
 
 class AgentDetail(AgentSummary):
     capabilities: Optional[list[str]] = None
@@ -72,7 +78,7 @@ class AgentDetail(AgentSummary):
 
 
 class RunAgentRequest(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra="forbid")
     task_data: dict[str, Any] = Field(default_factory=dict)
     task_id: Optional[str] = None
 
@@ -100,7 +106,7 @@ class ExecutionResponse(BaseModel):
     started_at: datetime | None
     completed_at: datetime | None
 
-    @field_validator('created_at', 'started_at', 'completed_at')
+    @field_validator("created_at", "started_at", "completed_at")
     @classmethod
     def utc_dates(cls, value):
         return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
@@ -160,14 +166,16 @@ async def get_agent(agent_name: str, session: AsyncSession = Depends(get_session
     return AgentDetail.model_validate(agent)
 
 
-@router.post("/{agent_name}/run", response_model=RunAgentResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/{agent_name}/run", response_model=RunAgentResponse, status_code=status.HTTP_202_ACCEPTED
+)
 async def run_agent(
     agent_name: str,
     body: RunAgentRequest,
     session: AsyncSession = Depends(get_session),
 ) -> RunAgentResponse:
     """Dispatch a task execution to the named agent."""
-    await session.execute(text('BEGIN IMMEDIATE'))
+    await session.execute(text("BEGIN IMMEDIATE"))
     agent = await _find_agent(agent_name, session)
     execution = await enqueue(session, agent, body.task_data, body.task_id)
 
@@ -179,30 +187,47 @@ async def run_agent(
     )
 
 
-@router.get('/{agent_name}/executions', response_model=list[ExecutionResponse])
-async def list_executions(agent_name: str, limit: int = Query(50, ge=1, le=200),
-                          session: AsyncSession = Depends(get_session)):
+@router.get("/{agent_name}/executions", response_model=list[ExecutionResponse])
+async def list_executions(
+    agent_name: str,
+    limit: int = Query(50, ge=1, le=200),
+    session: AsyncSession = Depends(get_session),
+):
     agent = await _find_agent(agent_name, session)
-    return list((await session.execute(select(AgentExecution).where(AgentExecution.agent_id == agent.id)
-                .order_by(AgentExecution.created_at.desc(), AgentExecution.id).limit(limit))).scalars().all())
+    return list(
+        (
+            await session.execute(
+                select(AgentExecution)
+                .where(AgentExecution.agent_id == agent.id)
+                .order_by(AgentExecution.created_at.desc(), AgentExecution.id)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
 
 
 async def _execution(agent_name, execution_id, session):
     agent = await _find_agent(agent_name, session)
     execution = await session.get(AgentExecution, execution_id)
     if execution is None or execution.agent_id != agent.id:
-        raise HTTPException(404, 'Execution not found')
+        raise HTTPException(404, "Execution not found")
     return execution
 
 
-@router.get('/{agent_name}/executions/{execution_id}', response_model=ExecutionResponse)
-async def get_execution(agent_name: str, execution_id: str, session: AsyncSession = Depends(get_session)):
+@router.get("/{agent_name}/executions/{execution_id}", response_model=ExecutionResponse)
+async def get_execution(
+    agent_name: str, execution_id: str, session: AsyncSession = Depends(get_session)
+):
     return await _execution(agent_name, execution_id, session)
 
 
-@router.post('/{agent_name}/executions/{execution_id}/cancel', status_code=204)
-async def cancel_agent_execution(agent_name: str, execution_id: str, session: AsyncSession = Depends(get_session)):
-    await session.execute(text('BEGIN IMMEDIATE'))
+@router.post("/{agent_name}/executions/{execution_id}/cancel", status_code=204)
+async def cancel_agent_execution(
+    agent_name: str, execution_id: str, session: AsyncSession = Depends(get_session)
+):
+    await session.execute(text("BEGIN IMMEDIATE"))
     await cancel_execution(session, await _execution(agent_name, execution_id, session))
 
 
@@ -229,7 +254,9 @@ async def update_agent_config(
 
 
 @router.post("/{agent_name}/enable", response_model=AgentSummary)
-async def enable_agent(agent_name: str, session: AsyncSession = Depends(get_session)) -> AgentSummary:
+async def enable_agent(
+    agent_name: str, session: AsyncSession = Depends(get_session)
+) -> AgentSummary:
     """Enable an agent."""
     agent = await _find_agent(agent_name, session)
     agent.is_enabled = True
@@ -241,7 +268,9 @@ async def enable_agent(agent_name: str, session: AsyncSession = Depends(get_sess
 
 
 @router.post("/{agent_name}/disable", response_model=AgentSummary)
-async def disable_agent(agent_name: str, session: AsyncSession = Depends(get_session)) -> AgentSummary:
+async def disable_agent(
+    agent_name: str, session: AsyncSession = Depends(get_session)
+) -> AgentSummary:
     """Disable an agent."""
     agent = await _find_agent(agent_name, session)
     agent.is_enabled = False

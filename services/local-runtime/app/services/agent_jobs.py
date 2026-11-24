@@ -23,18 +23,22 @@ from app import database as db
 from app.config import get_settings
 from app.core.resource_manager import get_resource_manager, WorkAdmissionRefused
 from app.core.runtime_lease import RuntimeLease
+from app.core.usage_ledger import BudgetDenied
 from app.models.agent import AgentDefinition, AgentExecution, AgentStatus, ExecutionStatus
 from app.models.security import AuditAction, AuditLog
 from app.models.task import Task, TaskState
+from app.services import specialist_drafts
 
 logger = logging.getLogger(__name__)
 SUPPORTED_ACTIONS = {
     "budget_guardian": ["summary", "check_budget"],
     "goal_persistence": ["summary"],
+    **{key: ["draft"] for key in specialist_drafts.BRIEFS},
 }
 PERMISSIONS = {
     "budget_guardian": ["read_usage", "enforce_budget"],
     "goal_persistence": ["read_goals"],
+    **{key: ["cloud_text_generation"] for key in specialist_drafts.BRIEFS},
 }
 
 
@@ -50,10 +54,23 @@ class GoalInput(BaseModel):
     goal_id: str = Field(min_length=1, max_length=36)
 
 
+class DraftInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    action: Literal["draft"]
+    brief: str = Field(min_length=1, max_length=6000)
+    provider: Literal["workspace", "gemini", "openai"] = "workspace"
+
+
 def validate_job(agent_key: str, payload: dict) -> dict:
     if agent_key not in SUPPORTED_ACTIONS:
         raise HTTPException(501, "This specialist does not yet have a verified execution path")
-    schema = GoalInput if agent_key == "goal_persistence" else BudgetInput
+    schema = (
+        DraftInput
+        if agent_key in specialist_drafts.BRIEFS
+        else GoalInput
+        if agent_key == "goal_persistence"
+        else BudgetInput
+    )
     try:
         return schema.model_validate(payload).model_dump()
     except ValidationError:
@@ -91,6 +108,11 @@ async def enqueue(session, agent: AgentDefinition, payload: dict, task_id: str |
         from app.api.routes.goals import _get_goal_or_404
 
         await _get_goal_or_404(normalized["goal_id"], session)
+    selection = (
+        specialist_drafts.model_selection(normalized["provider"])
+        if agent.agent_key in specialist_drafts.BRIEFS
+        else None
+    )
     task = None
     if task_id:
         task = await session.get(Task, task_id)
@@ -124,6 +146,7 @@ async def enqueue(session, agent: AgentDefinition, payload: dict, task_id: str |
         status=ExecutionStatus.QUEUED,
         inputs={
             "payload": normalized,
+            **({"model_selection": selection} if selection else {}),
             "authorization": {
                 "owner": "local-owner",
                 "permissions": PERMISSIONS[agent.agent_key],
@@ -270,6 +293,16 @@ class AgentJobWorker:
                 return None
             try:
                 payload = validate_job(agent.agent_key, content.get("payload", {}))
+                if agent.agent_key in specialist_drafts.BRIEFS:
+                    selection = content.get("model_selection")
+                    if (
+                        not isinstance(selection, dict)
+                        or selection.get("provider") not in {"gemini", "openai"}
+                        or not isinstance(selection.get("model"), str)
+                        or type(selection.get("gemini_test")) is not bool
+                    ):
+                        raise HTTPException(409, "Saved provider selection is invalid.")
+                    payload["model_selection"] = selection
             except HTTPException:
                 await self._reject_claim(
                     session,
@@ -342,6 +375,10 @@ class AgentJobWorker:
             )
         if not enabled or get_resource_manager()._emergency_stopped:
             raise RuntimeError("Agent was disabled or execution stopped")
+        if agent_key in specialist_drafts.BRIEFS:
+            return await specialist_drafts.draft(
+                agent_key, payload["brief"], payload["model_selection"]
+            )
         if agent_key == "budget_guardian":
             from app.agents.budget_guardian import BudgetGuardianAgent
 
@@ -408,17 +445,19 @@ class AgentJobWorker:
         self._active_id = execution_id
         start = time.perf_counter()
         invoked = False
+
         async def admitted():
             nonlocal invoked
             invoked = True
             return await self._invoke(key, payload)
+
         try:
             self._operation = asyncio.create_task(
-                get_resource_manager().submit_task(
-                    "agent-job-" + execution_id, admitted
-                )
+                get_resource_manager().submit_task("agent-job-" + execution_id, admitted)
             )
-            result = await asyncio.wait_for(self._operation, timeout=30)
+            result = await asyncio.wait_for(
+                self._operation, timeout=65 if key in specialist_drafts.BRIEFS else 30
+            )
             if result.get("status") != "success":
                 raise RuntimeError("Specialist did not confirm success")
             await self._finish(
@@ -439,10 +478,17 @@ class AgentJobWorker:
                 raise
         except WorkAdmissionRefused:
             if invoked:
-                await self._finish(execution_id, agent_id, ExecutionStatus.FAILED,
-                    error="An admitted operation failed; no automatic replay")
+                await self._finish(
+                    execution_id,
+                    agent_id,
+                    ExecutionStatus.FAILED,
+                    error="An admitted operation failed; no automatic replay",
+                )
             else:
                 await self._defer_unstarted(execution_id, agent_id)
+        except (HTTPException, BudgetDenied) as error:
+            detail = error.detail if isinstance(error, HTTPException) else str(error)
+            await self._finish(execution_id, agent_id, ExecutionStatus.FAILED, error=detail)
         except Exception as error:
             logger.warning("Supported specialist failed (%s)", type(error).__name__)
             state = (
@@ -468,21 +514,43 @@ class AgentJobWorker:
             agent = await session.get(AgentDefinition, agent_id)
             if row and row.status == ExecutionStatus.RUNNING:
                 task = await session.get(Task, row.task_id) if row.task_id else None
-                stopped = get_resource_manager()._emergency_stopped or not agent or not agent.is_enabled
-                expired = task and task.deadline and task.deadline.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
+                stopped = (
+                    get_resource_manager()._emergency_stopped or not agent or not agent.is_enabled
+                )
+                expired = (
+                    task
+                    and task.deadline
+                    and task.deadline.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
+                )
                 if stopped or (task and task.state == TaskState.CANCELLED):
-                    row.status, row.error = ExecutionStatus.CANCELLED, "Cancelled before specialist admission"
-                elif expired or (row.task_id and not task) or (task and task.state != TaskState.RUNNING):
-                    row.status, row.error = ExecutionStatus.FAILED, "Task deadline or state no longer permits execution"
+                    row.status, row.error = (
+                        ExecutionStatus.CANCELLED,
+                        "Cancelled before specialist admission",
+                    )
+                elif (
+                    expired
+                    or (row.task_id and not task)
+                    or (task and task.state != TaskState.RUNNING)
+                ):
+                    row.status, row.error = (
+                        ExecutionStatus.FAILED,
+                        "Task deadline or state no longer permits execution",
+                    )
                 else:
                     row.status, row.error = ExecutionStatus.QUEUED, None
                     row.started_at = None
-                row.completed_at = None if row.status == ExecutionStatus.QUEUED else datetime.now(timezone.utc)
+                row.completed_at = (
+                    None if row.status == ExecutionStatus.QUEUED else datetime.now(timezone.utc)
+                )
                 if task and task.state == TaskState.RUNNING:
-                    task.state = {ExecutionStatus.QUEUED: TaskState.PENDING,
-                        ExecutionStatus.CANCELLED: TaskState.CANCELLED}.get(row.status, TaskState.FAILED)
-                    task.completed_at = None if task.state == TaskState.PENDING else datetime.now(timezone.utc)
-                    trail(task, "execution_"+row.status.value, {"execution_id": execution_id})
+                    task.state = {
+                        ExecutionStatus.QUEUED: TaskState.PENDING,
+                        ExecutionStatus.CANCELLED: TaskState.CANCELLED,
+                    }.get(row.status, TaskState.FAILED)
+                    task.completed_at = (
+                        None if task.state == TaskState.PENDING else datetime.now(timezone.utc)
+                    )
+                    trail(task, "execution_" + row.status.value, {"execution_id": execution_id})
             if agent:
                 agent.status = AgentStatus.IDLE if agent.is_enabled else AgentStatus.DISABLED
             await session.commit()
