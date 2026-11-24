@@ -161,7 +161,9 @@ engine.dispose()
                 "from app.services import provider_settings as p\n"
                 'p.update_provider("ollama", {"enabled":True})\n'
             )
-            if args.scenario in ("dashboard", "workflows", "connections"):
+            if args.scenario in ("dashboard", "workflows", "connections") and not (
+                args.scenario == "workflows" and env.get("JAVO_TEST_LEGACY_WORKFLOW")
+            ):
                 bootstrap += (
                     "import importlib.util,httpx\n"
                     f'spec=importlib.util.spec_from_file_location("official_fixtures", {str(repo / "tests/support/official_services.py")!r})\n'
