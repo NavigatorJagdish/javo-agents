@@ -4,8 +4,10 @@
 
 Workflows now saves/reopens real graphs, keeps definition revisions and runs a
 bounded subset through an actual durable worker. Conditions and mid-run owner
-review now execute. Automatic triggers, social publishing, notifications and
-remaining catalog node types still need their own implementations.
+review now execute. **Use posting time and review** reads the saved destination
+calendar and returns a slot to the owner. Timed social publication is armed
+separately in Content. See [Content planning and scheduled dispatch](CONTENT_TIMERS.md).
+General automatic graph triggers, notifications and other catalog nodes remain pending.
 
 ## Saved definitions
 
@@ -54,6 +56,9 @@ are visibly labelled save-only in the editor.
   preserve scalar types; boolean true differs from number1/string"true".
   Missing input fields return false for comparisons, including not_equals.
   Contains is literal text, never regex/code. Conditions grant no permissions.
+- Suggest posting time: `{"operation":"suggest_slot"}`. Trigger data supplies an imported
+  `asset_id`, saved `account_id` and optional `preferred_hour` in IST. The result is
+  read-only and can feed a Condition, AI Prompt or owner review.
 - Approval: `instructions` (1–2000characters). At most three gates per graph.
   It stores the actual previous output/input/definition and waits for owner
   review. Counts/limits apply to all nodes, including unselected branches.

@@ -21,6 +21,7 @@ from app.core.resource_manager import get_resource_manager, WorkAdmissionRefused
 from app.core.runtime_lease import RuntimeLease
 from app.core.usage_ledger import BudgetDenied
 from app.models.security import AuditAction, AuditLog
+from app.services.content_planning import SlotInput, suggest_slot
 from app.models.workflow import (
     Workflow,
     WorkflowExecution as Run,
@@ -340,7 +341,7 @@ class WorkflowWorker:
                 if not isinstance(result, dict):
                     raise ValueError("Missing completed-node output")
                 await self._checkpoint(run_id, value)
-                if node.node_type == NodeType.AI_PROMPT:
+                if node.node_type in {NodeType.AI_PROMPT, NodeType.CONTENT_ANALYZER}:
                     previous = result["text"]
                 if node.node_type == NodeType.CONDITION and result.get(
                     "matched"
@@ -388,6 +389,15 @@ class WorkflowWorker:
                     "actions_executed": False,
                     **({"specialist": specialist} if specialist else {}),
                 }
+            elif node.node_type == NodeType.CONTENT_ANALYZER:
+                slot_input = SlotInput.model_validate({
+                    key: value["input"][key]
+                    for key in SlotInput.model_fields if key in value["input"]
+                })
+                async with db.async_session_factory() as session:
+                    suggestion = await suggest_slot(session, slot_input)
+                previous = json.dumps(suggestion, ensure_ascii=False)
+                result = {"text": previous, "suggestion": suggestion, "actions_executed": False}
             elif node.node_type == NodeType.DELAY:
                 await asyncio.sleep(config["seconds"])
                 result = {"waited_seconds": config["seconds"]}

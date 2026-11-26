@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
 
 from app.config import get_settings
 
@@ -70,6 +70,12 @@ async def create_tables():
         init_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if "publication_timers" in Base.metadata.tables:
+            columns = await conn.run_sync(lambda sync: inspect(sync).get_columns("publication_timers"))
+            if not any(column["name"] == "mode" for column in columns):
+                await conn.execute(text(
+                    "ALTER TABLE publication_timers ADD COLUMN mode VARCHAR(16) NOT NULL DEFAULT 'mock'"
+                ))
 
 
 async def close_db():

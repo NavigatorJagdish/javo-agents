@@ -16,6 +16,10 @@ class OfficialServices:
         self.bad_scope = False
         self.bad_audience = False
         self.fail_publish = False
+        self.gemini_models = [["gemini-2.5-flash-lite"]]
+        self.missing_gemini_models = set()
+        self.youtube_channels = ["UC_SYNTHETIC"]
+        self.gemini_generation = []
         self.uploaded = b""
         self.real_client = httpx.AsyncClient
 
@@ -55,9 +59,20 @@ class OfficialServices:
         if host == "generativelanguage.googleapis.com":
             assert request.headers.get("x-goog-api-key") and "key" not in request.url.params
             if path.endswith("/models"):
-                return result({"models": [{"name": "models/gemini-2.5-flash-lite"}]})
+                page = int(request.url.params.get("pageToken", 0))
+                return result({
+                    "models": [
+                        {"name": f"models/{name}", "supportedGenerationMethods": ["generateContent"]}
+                        for name in self.gemini_models[page]
+                    ],
+                    **({"nextPageToken": str(page + 1)} if page + 1 < len(self.gemini_models) else {}),
+                })
             if path.endswith(":generateContent"):
+                model = path.rsplit("/", 1)[-1].split(":")[0]
                 value = json.loads(request.content)
+                self.gemini_generation.append((model, value["generationConfig"]))
+                if model in self.missing_gemini_models:
+                    return httpx.Response(404, json={"error": {"status": "NOT_FOUND"}})
                 data = json.loads(value["contents"][0]["parts"][0]["text"])
                 return result(
                     {
@@ -122,7 +137,7 @@ class OfficialServices:
         if host == "www.googleapis.com":
             if path == "/youtube/v3/channels":
                 return result(
-                    {"items": [{"id": "UC_SYNTHETIC", "snippet": {"title": "Synthetic channel"}}]}
+                    {"items": [{"id": channel, "snippet": {"title": "Synthetic channel"}} for channel in self.youtube_channels]}
                 )
             if path == "/upload/youtube/v3/videos":
                 if request.method == "POST":

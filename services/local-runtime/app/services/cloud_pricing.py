@@ -1,6 +1,6 @@
 """Reviewed standard text-only prices; no tools, caching writes or paid fallback.
 
-Sources checked 2026-11-23: developers.openai.com/api/docs/pricing.md and
+Sources checked 2026-11-26: developers.openai.com/api/docs/pricing.md and
 ai.google.dev/gemini-api/docs/pricing. Unknown/expired models fail closed.
 """
 
@@ -9,8 +9,8 @@ from decimal import Decimal, ROUND_CEILING
 
 RATES = {
     "openai": {
-        "gpt-6.2-sol": (4, 15),
-        "gpt-6.1-sol": (4, 15),
+        "gpt-6.2-sol": (4, 20),
+        "gpt-6.1-sol": (4, 20),
         "gpt-6.1-terra": (2, 7.5),
         "gpt-6-luna": (0.2, 0.75),
         "gpt-5.4-mini": (0.75, 4.5),
@@ -18,9 +18,13 @@ RATES = {
         "gpt-4.1-mini": (0.4, 1.6),
         "gpt-4o-mini": (0.15, 0.6),
     },
-    "gemini": {"gemini-2.5-flash-lite": (0.1, 0.4)},
+    "gemini": {
+        "gemini-2.5-flash-lite": (0.1, 0.4),
+        "gemini-3.1-flash-lite": (0.25, 1.5),
+        "gemini-3.5-flash-lite": (0.30, 2.50),
+    },
 }
-VALID_UNTIL = date(2026, 11, 30)
+VALID_UNTIL = date(2026, 12, 26)
 
 
 def cost(provider, model, input_tokens, output_tokens, *, test_estimate=False):

@@ -30,6 +30,7 @@ class ChatTurn(BaseModel):
 
 
 class VoiceCommandRequest(BaseModel):
+    model: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
     model_config = ConfigDict(extra="forbid")
     transcript: str = Field(min_length=1, max_length=8000)
     language: Literal["en", "hi", "hinglish", "hi-IN", "en-IN", "en-US"] = "hinglish"
@@ -170,7 +171,7 @@ async def process_voice_command(
     if command.split(maxsplit=1)[0] in {"publish", "upload", "schedule", "approve", "post"}:
         return VoiceCommandResponse(
             intent="unsupported_action",
-            response_text="Use Content to review an exact snapshot and schedule a simulation. Live publishing is unavailable.",
+            response_text="Use Content to review the exact snapshot before scheduling a simulation or a real post.",
         )
 
     if body.provider in {"openai", "gemini"}:
@@ -185,6 +186,7 @@ async def process_voice_command(
                         [turn.model_dump() for turn in body.history],
                         body.provider,
                         body.language,
+                        model=body.model,
                     ),
                 )
             )

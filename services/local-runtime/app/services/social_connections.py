@@ -47,7 +47,7 @@ class TokenConnection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     access_token: SecretStr = Field(min_length=10, max_length=16384)
     refresh_token: SecretStr | None = Field(default=None, max_length=16384)
-    remote_id: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9_-]*$")
+    remote_id: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9_@.\-]*$")
 
 
 def vault():
@@ -191,8 +191,39 @@ def initiate(account, base_url, remote_id=""):
     }
 
 
+async def _destinations(url, headers, params, *, meta=False):
+    entries = {}
+    cursor = None
+    for _ in range(4):
+        query = dict(params)
+        if cursor:
+            query["after" if meta else "pageToken"] = cursor
+        result = await official_json("GET", url, headers=headers, params=query)
+        rows = result.get("data" if meta else "items", [])
+        if not isinstance(rows, list):
+            raise HTTPException(502, "Platform returned an invalid destination list")
+        for row in rows[:100]:
+            if isinstance(row, dict) and isinstance(row.get("id"), str):
+                entries[row["id"]] = row
+        if meta:
+            paging = result.get("paging") or {}
+            if not paging.get("next"):
+                return list(entries.values())
+            cursor = (paging.get("cursors") or {}).get("after")
+        else:
+            cursor = result.get("nextPageToken")
+            if not cursor:
+                return list(entries.values())
+        if not isinstance(cursor, str) or not 0 < len(cursor) <= 2048:
+            break
+    raise HTTPException(409, "Platform destination list could not be verified completely. Narrow the app grant and reconnect.")
+
+
 async def identity(platform, token, cfg, remote_id=""):
     """Never trust caller-supplied identity, granted scopes or connected flags."""
+    remote_id = remote_id.strip()
+    if remote_id.startswith("@") and platform != "instagram":
+        raise HTTPException(422, "Use the Page or YouTube channel ID for this platform.")
     if platform == "youtube":
         info = await official_json(
             "GET", "https://oauth2.googleapis.com/tokeninfo", params={"access_token": token}
@@ -203,14 +234,15 @@ async def identity(platform, token, cfg, remote_id=""):
             raise HTTPException(
                 403, "Google token app identity or granted YouTube permissions do not match"
             )
-        result = await official_json(
-            "GET",
+        items = await _destinations(
             "https://www.googleapis.com/youtube/v3/channels",
-            headers={"Authorization": "Bearer " + token},
-            params={"part": "id,snippet", "mine": "true", "maxResults": 50},
+            {"Authorization": "Bearer " + token},
+            {"part": "id,snippet", "mine": "true", "maxResults": 50},
         )
-        items = result.get("items", [])
-        item = next((i for i in items if not remote_id or i.get("id") == remote_id), None)
+        matches = [item for item in items if not remote_id or item.get("id") == remote_id]
+        if len(matches) > 1:
+            raise HTTPException(409, "Select the exact YouTube channel ID before connecting.")
+        item = matches[0] if matches else None
         if not item:
             raise HTTPException(403, "No matching authorized YouTube channel found")
         seconds = int(info.get("expires_in", 0))
@@ -238,7 +270,8 @@ async def identity(platform, token, cfg, remote_id=""):
     scopes = set(info.get("scopes", []))
     if not required.issubset(scopes):
         raise HTTPException(403, "Meta token is missing required account/publishing permissions")
-    expires = int(info.get("expires_at", 0))
+    expires = min((value for value in (int(info.get("expires_at", 0)),
+                  int(info.get("data_access_expires_at", 0))) if value > 0), default=0)
     if expires and expires <= time.time():
         raise HTTPException(403, "Meta token is expired")
     headers = {"Authorization": "Bearer " + token}
@@ -256,23 +289,21 @@ async def identity(platform, token, cfg, remote_id=""):
             )
         ]
     else:
-        pages = (
-            await official_json(
-                "GET",
-                GRAPH + "/me/accounts",
-                headers=headers,
-                params={
-                    "fields": "id,name,access_token,tasks,instagram_business_account{id,username}"
-                    if platform == "instagram"
-                    else "id,name,access_token,tasks",
-                    "limit": 100,
-                },
-            )
-        ).get("data", [])
+        pages = await _destinations(GRAPH + "/me/accounts", headers, {
+            "fields": "id,name,access_token,tasks,instagram_business_account{id,username}"
+            if platform == "instagram"
+            else "id,name,access_token,tasks",
+            "limit": 100,
+        }, meta=True)
     choices = []
     for page in pages:
         target = page if platform == "facebook" else page.get("instagram_business_account")
-        if not isinstance(target, dict) or (remote_id and target.get("id") != remote_id):
+        if not isinstance(target, dict):
+            continue
+        matches_handle = platform == "instagram" and (
+            str(target.get("username", "")).casefold() == remote_id.lstrip("@").casefold()
+        )
+        if remote_id and target.get("id") != remote_id and not matches_handle:
             continue
         if page.get("tasks") is not None and not {"CREATE_CONTENT", "MANAGE"}.intersection(
             page["tasks"]
@@ -282,7 +313,7 @@ async def identity(platform, token, cfg, remote_id=""):
     if len(choices) != 1:
         raise HTTPException(
             409,
-            "Enter the exact Page/Instagram account ID; a single authorized publishing destination could not be selected",
+            "No unique eligible destination matched. Check Page access, the linked Instagram Professional account and the ID or Instagram handle.",
         )
     page, target = choices[0]
     access = page.get("access_token") or token
@@ -303,17 +334,22 @@ async def identity(platform, token, cfg, remote_id=""):
     }
 
 
-async def save_connection(account, token, refresh, remote_id, session, *, version=None):
+async def save_connection(account, token, refresh, remote_id, session):
     platform = account.platform.value
     cfg = app_config(platform)
     verified = await identity(platform, token, cfg, remote_id)
+    if app_fingerprint(app_config(platform)) != app_fingerprint(cfg):
+        raise HTTPException(409, "Developer app settings changed during verification; reconnect")
+    await session.refresh(account)
+    if account.platform.value != platform:
+        raise HTTPException(409, "Account platform changed during verification; reconnect")
     connection = {
         "platform": platform,
         "remote_id": verified["id"],
         "scopes": verified["scopes"],
         "verified_at": datetime.now(timezone.utc).isoformat(),
         "app_fingerprint": app_fingerprint(cfg),
-        "version": version or secrets.token_hex(16),
+        "version": secrets.token_hex(16),
     }
     expiry = (
         datetime.fromtimestamp(verified["expires"], timezone.utc) if verified["expires"] else None
@@ -363,8 +399,12 @@ def connection_state(account):
     }
 
 
-async def verified_token(account, session):
-    record = credential_store().read(account.id)
+async def verified_token(account, session, *, remember_check=False):
+    store = credential_store()
+    account_id = account.id
+    platform = account.platform.value
+    remote_id = account.platform_user_id
+    record = store.read(account_id)
     if (
         not connection_state(account)["connection_verified"]
         or not record
@@ -375,12 +415,11 @@ async def verified_token(account, session):
         )
     token = record.access_token.get_secret_value()
     refresh = record.refresh_token.get_secret_value() if record.refresh_token else None
-    if record.expires_at and record.expires_at <= datetime.now(timezone.utc) + timedelta(
-        seconds=60
-    ):
-        if account.platform.value != "youtube" or not refresh:
+    cfg = app_config(platform)
+    refreshed = bool(record.expires_at and record.expires_at <= datetime.now(timezone.utc) + timedelta(seconds=60))
+    if refreshed:
+        if platform != "youtube" or not refresh:
             raise HTTPException(409, "Reconnect the expired platform token")
-        cfg = app_config("youtube")
         result = await official_json(
             "POST",
             "https://oauth2.googleapis.com/token",
@@ -394,16 +433,30 @@ async def verified_token(account, session):
         token = result.get("access_token")
         if not token:
             raise HTTPException(409, "Google refresh did not provide a token; reconnect")
-    # Re-verify current grant and destination before sensitive use, including revoked tokens.
-    await save_connection(
-        account,
-        token,
-        refresh,
-        account.platform_user_id,
-        session,
-        version=record.connection["version"],
-    )
-    return credential_store().read(account.id).access_token.get_secret_value()
+    verified = await identity(platform, token, cfg, remote_id)
+    await session.refresh(account)
+    if (
+        store.read(account_id) != record
+        or account.platform.value != platform
+        or account.platform_user_id != remote_id
+        or verified["id"] != remote_id
+        or not connection_state(account)["connection_verified"]
+    ):
+        raise HTTPException(409, "Platform authorization changed during verification; reconnect")
+    if refreshed or remember_check:
+        updated = CredentialRecord(
+            access_token=verified["access_token"],
+            refresh_token=refresh,
+            expires_at=(
+                datetime.fromtimestamp(verified["expires"], timezone.utc)
+                if verified["expires"] else None
+            ),
+            source="official_verified",
+            connection={**record.connection, "verified_at": datetime.now(timezone.utc).isoformat()},
+        )
+        if not store.save_verified(account_id, updated, expected=record):
+            raise HTTPException(409, "Platform authorization changed during refresh; reconnect")
+    return verified["access_token"]
 
 
 async def finish(state, code, session):

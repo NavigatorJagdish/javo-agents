@@ -200,11 +200,11 @@ class AIRouter:
         reservation = {}
         selected_model = chosen_model or config["model"]
         if gemini_test:
-            if selected_model != provider_settings.GEMINI_TEST_MODEL:
+            if selected_model not in provider_settings.GEMINI_FREE_MODELS:
                 from fastapi import HTTPException
 
                 raise HTTPException(
-                    409, "Gemini test mode uses Flash-Lite. Review the selected model."
+                    409, "This model is unavailable in Gemini Free Tier test mode."
                 )
             max_tok = min(max_tok, 1024)
         if chosen_provider != "ollama":
@@ -246,7 +246,12 @@ class AIRouter:
                 )
             else:
                 raise ValueError("Unsupported AI provider")
-        except (Exception, asyncio.CancelledError):
+        except (Exception, asyncio.CancelledError) as error:
+            from fastapi import HTTPException as ProviderError
+            if chosen_provider != "ollama" and isinstance(error, ProviderError) and error.status_code == 404:
+                from app.services.model_inventory import mark_unavailable
+
+                mark_unavailable(chosen_provider, config["api_key"], selected_model)
             ledger.fail(request_id)
             raise
         resp.latency_ms = round((time.perf_counter() - start) * 1000, 2)
@@ -349,7 +354,7 @@ class AIRouter:
             "generationConfig": {
                 "temperature": temperature,
                 "maxOutputTokens": max_tokens,
-                "thinkingConfig": {"thinkingBudget": 0},
+                "thinkingConfig": ({"thinkingLevel": "minimal"} if chosen_model.startswith("gemini-3.") else {"thinkingBudget": 0}),
             },
         }
         if system_prompt:
@@ -363,10 +368,10 @@ class AIRouter:
 
         candidates = data.get("candidates", [])
         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
-        content = "".join(p.get("text", "") for p in parts)
+        content = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         usage_meta = data.get("usageMetadata", {})
         prompt_tokens = int(usage_meta.get("promptTokenCount", 0))
-        completion_tokens = int(usage_meta.get("candidatesTokenCount", 0))
+        completion_tokens = int(usage_meta.get("candidatesTokenCount", 0)) + int(usage_meta.get("thoughtsTokenCount", 0))
         reported = all(
             type(usage_meta.get(k)) is int and usage_meta[k] >= 0
             for k in ("promptTokenCount", "candidatesTokenCount")

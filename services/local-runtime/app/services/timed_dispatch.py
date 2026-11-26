@@ -1,4 +1,4 @@
-"""Explicitly armed timed simulations. Missed work is held, never catch-up posted."""
+"""Explicitly armed timed dispatch. Missed work is held, never catch-up posted."""
 from __future__ import annotations
 
 import asyncio
@@ -32,16 +32,16 @@ def now_utc() -> datetime:
 def timer_receipt(timer: PublicationTimer) -> dict:
     return {"schedule_id": timer.schedule_id, "state": timer.state,
             "due_at": timer.due_at.replace(tzinfo=timezone.utc).isoformat(),
-            "reason": timer.reason, "simulation_only": True}
+            "reason": timer.reason, "mode": timer.mode, "simulation_only": timer.mode == "mock"}
 
 
-async def arm_timer(session, schedule_id: str, fingerprint: str, *, now=None) -> dict:
+async def arm_timer(session, schedule_id: str, fingerprint: str, *, mode: str = "mock", now=None) -> dict:
     schedule, snapshot = await load_snapshot(session, schedule_id)
     approval = await session.get(PublicationApproval, schedule_id)
     if (schedule.status != ScheduleStatus.APPROVED or approval is None
-            or approval.mode != "mock" or approval.fingerprint != fingerprint
+            or approval.mode != mode or approval.fingerprint != fingerprint
             or fingerprint_payload(snapshot) != fingerprint):
-        raise HTTPException(409, "Review and approve this exact snapshot for simulation first")
+        raise HTTPException(409, "Review and approve this exact snapshot for the requested mode first")
     due_at = utc_naive(schedule.scheduled_at)
     if due_at <= utc_naive(now or now_utc()):
         raise HTTPException(409, "Missed schedule: create a new future schedule and review it")
@@ -49,18 +49,18 @@ async def arm_timer(session, schedule_id: str, fingerprint: str, *, now=None) ->
             PublicationAttempt.schedule_id == schedule_id))).scalar_one_or_none():
         raise HTTPException(409, "Dispatch already attempted; inspect its receipt")
     timer = await session.get(PublicationTimer, schedule_id)
-    if timer and timer.state in {"executing", "simulated"}:
+    if timer and timer.state in {"executing", "simulated", "published", "submitted"}:
         raise HTTPException(409, "Timer already dispatched or unresolved")
     if timer is None:
         timer = PublicationTimer(schedule_id=schedule_id)
         session.add(timer)
-        timer.fingerprint, timer.due_at = fingerprint, due_at
+        timer.fingerprint, timer.due_at, timer.mode = fingerprint, due_at, mode
         timer.state, timer.reason = "armed", None
     else:
         changed = await session.execute(update(PublicationTimer).where(
             PublicationTimer.schedule_id == schedule_id,
             PublicationTimer.state.in_(["armed", "held", "cancelled"]),
-        ).values(fingerprint=fingerprint, due_at=due_at, state="armed", reason=None))
+        ).values(fingerprint=fingerprint, due_at=due_at, mode=mode, state="armed", reason=None))
         if changed.rowcount != 1:
             await session.rollback()
             raise HTTPException(409, "Timer was claimed concurrently; reload its status")
@@ -102,7 +102,7 @@ async def run_due(session, *, now=None) -> None:
     ).order_by(PublicationTimer.due_at, PublicationTimer.schedule_id).limit(20))).scalars().all()
     for timer_id in timer_ids:
         timer = await session.get(PublicationTimer, timer_id)
-        if timer is None or timer.state != "armed":
+        if timer is None or timer.state != "armed" or timer.due_at > current:
             continue
         current = utc_naive(now) if now is not None else now_utc()
         manager = get_resource_manager()
@@ -111,15 +111,22 @@ async def run_due(session, *, now=None) -> None:
             reason = "Automation paused or stopped at due time; create a new schedule"
         elif current - timer.due_at > timedelta(seconds=GRACE_SECONDS):
             reason = "Schedule exceeded dispatch grace period; create a new schedule"
+        armed_snapshot = (
+            PublicationTimer.schedule_id == timer.schedule_id,
+            PublicationTimer.state == "armed",
+            PublicationTimer.fingerprint == timer.fingerprint,
+            PublicationTimer.mode == timer.mode,
+            PublicationTimer.due_at == timer.due_at,
+        )
         if reason:
             await session.execute(update(PublicationTimer).where(
-                PublicationTimer.schedule_id == timer.schedule_id, PublicationTimer.state == "armed",
+                *armed_snapshot,
             ).values(state="held", reason=reason))
             await session.commit()
             continue
         # Persist an exclusive claim before invoking the shared approval/dispatch policy.
         claimed = await session.execute(update(PublicationTimer).where(
-            PublicationTimer.schedule_id == timer.schedule_id, PublicationTimer.state == "armed",
+            *armed_snapshot,
         ).values(state="executing"))
         await session.commit()
         if claimed.rowcount != 1:
@@ -128,15 +135,23 @@ async def run_due(session, *, now=None) -> None:
             _, snapshot = await load_snapshot(session, timer.schedule_id)
             approval = await session.get(PublicationApproval, timer.schedule_id)
             if (fingerprint_payload(snapshot) != timer.fingerprint or approval is None
-                    or approval.fingerprint != timer.fingerprint or approval.mode != "mock"):
+                    or approval.fingerprint != timer.fingerprint or approval.mode != timer.mode):
                 raise HTTPException(409, "Armed snapshot changed")
-            result = await dispatch_schedule(session, timer.schedule_id)
-            timer.state, timer.reason = "simulated", result["message"]
+            operation = dispatch_schedule(
+                session, timer.schedule_id, expected_mode=timer.mode,
+                expected_fingerprint=timer.fingerprint,
+            )
+            # Emergency stop cancels live connector tasks independently of the timer worker.
+            result = await asyncio.create_task(operation) if timer.mode == "live" else await operation
+            timer.state, timer.reason = result["status"], result["message"]
         except Exception:
             await session.rollback()
             timer = await session.get(PublicationTimer, timer_id)
             timer.state, timer.reason = "held", "Dispatch blocked or unconfirmed; inspect approval and receipt"
         await session.commit()
+        task = asyncio.current_task() if timer.mode == "live" else None
+        if task is not None and task.cancelling():
+            raise asyncio.CancelledError
 
 
 class TimedDispatchWorker:
@@ -148,7 +163,7 @@ class TimedDispatchWorker:
             return
         async with db.async_session_factory() as session:
             await hold_after_restart(session)
-        self._task = asyncio.create_task(self._run(), name="javo-timed-simulation")
+        self._task = asyncio.create_task(self._run(), name="javo-timed-dispatch")
 
     async def _run(self):
         while True:

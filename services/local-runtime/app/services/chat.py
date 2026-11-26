@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from app.core.ai_router import get_ai_router
 from app.core.usage_ledger import BudgetDenied
 from app.core.resource_manager import get_resource_manager, WorkAdmissionRefused
-from app.services import provider_settings
+from app.services import model_inventory, provider_settings
 
 
 def selected_provider(provider=None):
@@ -27,7 +27,7 @@ def selected_provider(provider=None):
     return name
 
 
-async def reply(text, history, provider=None, language="hinglish"):
+async def reply(text, history, provider=None, language="hinglish", *, model=None):
     name = selected_provider(provider)
     config = provider_settings.effective()["providers"].get(name, {})
     if not config.get("enabled") or not config.get("api_key"):
@@ -50,8 +50,16 @@ async def reply(text, history, provider=None, language="hinglish"):
     async def generate():
         nonlocal invoked
         invoked = True
+        available = await model_inventory.inventory(name)
+        chosen = model or available["recommended"]
+        if chosen is None or not any(
+            row["id"] == chosen and row["selectable"] for row in available["models"]
+        ):
+            raise HTTPException(
+                409, "No matching chat model is available under the saved API settings. Refresh models and review the available choices."
+            )
         return await get_ai_router().generate(
-            prompt, system_prompt=system, provider=name, fallback_to_local=False
+            prompt, system_prompt=system, provider=name, model=chosen, fallback_to_local=False
         )
 
     try:

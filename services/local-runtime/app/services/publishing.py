@@ -174,8 +174,10 @@ async def dispatch_schedule(
         schedule, snapshot = await load_snapshot(session, schedule_id)
         approval = await session.get(PublicationApproval, schedule_id)
         if (
-            not approval
+            schedule.status != ScheduleStatus.APPROVED
+            or not approval
             or approval.mode != "live"
+            or approval.fingerprint != expected_fingerprint
             or approval.fingerprint != fingerprint_payload(snapshot)
         ):
             raise HTTPException(409, "Content or authorization changed; review again")

@@ -73,7 +73,7 @@ type Run = {
     output?: { text?: string; actions_executed?: boolean; matched?: boolean; decision?: string };
   }[];
 };
-const supported = new Set(["trigger", "ai_prompt", "delay", "condition", "approval", "end"]);
+const supported = new Set(["trigger", "ai_prompt", "delay", "condition", "approval", "end", "content_analyzer"]);
 const kinds = [
   "trigger",
   "ai_prompt",
@@ -94,7 +94,7 @@ const kinds = [
 ];
 const inputClass =
   "w-full min-w-0 rounded-lg border border-slate-300 dark:border-white/20 bg-white dark:bg-slate-950 px-3 py-2 text-sm";
-const title = (kind: string) => kind.replaceAll("_", " ");
+const title = (kind: string) => kind === "content_analyzer" ? "suggest posting time" : kind.replaceAll("_", " ");
 function message(error: unknown) {
   const detail =
     error instanceof ApiError
@@ -321,6 +321,8 @@ export const Workflows: React.FC = () => {
           ? { seconds: 1 }
           : kind === 'condition'
             ? {source:'input',field:'generate',operator:'equals',value:true}
+          : kind === 'content_analyzer'
+            ? {operation:'suggest_slot'}
           : kind === 'approval'
             ? {instructions:'Review the saved draft before continuing.'}
           : {};
@@ -426,6 +428,27 @@ export const Workflows: React.FC = () => {
     setEdges(ids.slice(1).map((target, index) => ({id: crypto.randomUUID(), source: ids[index], target})));
     setConfigs(Object.fromEntries(specs.map((spec, index) => [ids[index], JSON.stringify(spec.config, null, 2)])));
     setTrigger(JSON.stringify({brief: 'Describe your audience, topic and verified facts.'}, null, 2));
+    setSelected(ids[1]);
+    setDirty(true);
+  }
+  function scheduleTemplate() {
+    blank();
+    const specs = [
+      {kind: 'trigger', label: 'Manual start', config: {}},
+      {kind: 'content_analyzer', label: 'Suggest posting time', config: {operation: 'suggest_slot'}},
+      {kind: 'approval', label: 'Review suggested time', config: {instructions: 'Check the suggested time and destination. Apply the suggestion in Content if it fits your plan.'}},
+      {kind: 'end', label: 'End', config: {}},
+    ];
+    const ids = specs.map(() => crypto.randomUUID());
+    setName('Posting time with owner review');
+    setDescription('Copy the selected asset and destination from Content into Trigger data, then review the suggested slot.');
+    setNodes(specs.map((spec, index) => ({
+      id: ids[index], type: 'workflow', position: {x: 30 + index * 240, y: 90},
+      data: {...spec, entry: index === 0},
+    })));
+    setEdges(ids.slice(1).map((target, index) => ({id: crypto.randomUUID(), source: ids[index], target})));
+    setConfigs(Object.fromEntries(specs.map((spec, index) => [ids[index], JSON.stringify(spec.config, null, 2)])));
+    setTrigger(JSON.stringify({asset_id: '', account_id: '', preferred_hour: 18}, null, 2));
     setSelected(ids[1]);
     setDirty(true);
   }
@@ -629,6 +652,7 @@ export const Workflows: React.FC = () => {
         <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>template('trends'))}>Use trend ideas template</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(conditionalTemplate)}>Use conditional review template</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(specialistTemplate)}>Use caption and quality review</Button>
+        <Button variant="secondary" disabled={busy} onClick={()=>guard(scheduleTemplate)}>Use posting time and review</Button>
       </div>
       {list.isError && (
         <p role="alert">
@@ -803,6 +827,11 @@ export const Workflows: React.FC = () => {
           </p>
         ))}
       </Card>
+      <p className="text-sm">
+        {nodes.length === 0
+          ? 'Start with a template or add a Trigger and an End to make your first graph.'
+          : 'Drag a node’s right handle to the next node’s left handle, or choose source and target in Connections. A Condition needs one true and one false path.'}
+      </p>
       <div className="flex flex-wrap gap-2">
         {kinds
           .filter((kind) => supported.has(kind))

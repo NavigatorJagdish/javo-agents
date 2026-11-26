@@ -27,6 +27,7 @@ async def message(body: ChatRequest, request: Request):
             [turn.model_dump() for turn in body.history],
             body.provider,
             body.language,
+            model=body.model,
         ),
     )
 

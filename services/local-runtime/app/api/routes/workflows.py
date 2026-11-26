@@ -225,6 +225,7 @@ async def node_types():
             "max_tokens": 256,
         },
         "delay": {"seconds": 1},
+        "content_analyzer": {"operation": "suggest_slot"},
         "schedule": {"cron": "0 9 * * *", "timezone": "Asia/Kolkata"},
         "condition": {"source": "input", "field": "generate", "operator": "equals", "value": True},
         "approval": {"instructions": "Review the actual saved draft before continuing."},
@@ -303,9 +304,9 @@ async def workflow_templates():
                 ],
             }
         )
-    from app.services.workflow_graphs import conditional_review_template
+    from app.services.workflow_graphs import conditional_review_template, posting_time_template
 
-    result.append(conditional_review_template())
+    result.extend([conditional_review_template(), posting_time_template()])
     return result
 
 

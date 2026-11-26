@@ -549,3 +549,185 @@ def test_gemini_specialist_and_reviewed_workflow_node_return_real_drafts(owner_r
         assert value["specialist"] == "content_factory" and value["provider"] == "gemini"
         assert client.post(agent + "/disable").status_code == 200
         assert client.post(url, json=body).status_code == 409
+
+
+def test_gemini_auto_inventory_recovers_without_replaying_message(owner_runtime, official):
+    factory, _ = owner_runtime
+    with factory() as client:
+        official.gemini_models = [["gemini-3.5-flash-lite"], ["gemini-3.1-flash-lite", "future-model"]]
+        official.missing_gemini_models = {"gemini-3.5-flash-lite"}
+        save = client.put("/api/settings/gemini-test", json={
+            "api_key": "synthetic-discovery-only-key", "confirmed_free_project": True,
+        })
+        assert save.status_code == 200, save.text
+        url = "/api/settings/ai-providers/gemini/models"
+        models = client.get(url).json()
+        assert models["recommended"] == "gemini-3.5-flash-lite"
+        assert {r["id"] for r in models["models"] if r["selectable"]} == {
+            "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
+        }
+        body = {"transcript": "Hola", "provider": "gemini"}
+        failed = client.post("/api/chat/message", json=body)
+        assert failed.status_code == 404, failed.text
+        assert len(official.gemini_generation) == 1
+        assert client.get(url).json()["recommended"] == "gemini-3.1-flash-lite"
+        rejected = client.post("/api/chat/message", json={**body, "model": "future-model"})
+        assert rejected.status_code == 409 and len(official.gemini_generation) == 1
+        reply = client.post("/api/chat/message", json=body)
+        assert reply.status_code == 200, reply.text
+        assert reply.json()["data"]["model"] == "gemini-3.1-flash-lite"
+        assert official.gemini_generation[-1][1]["thinkingConfig"] == {"thinkingLevel": "minimal"}
+        assert "synthetic-discovery-only-key" not in str(models)
+
+
+def test_official_handle_resolution_and_ambiguous_channel(owner_runtime, official):
+    factory, _ = owner_runtime
+    with factory() as client:
+        ig = app_and_account(client, "instagram")
+        result = client.post(f"/api/accounts/{ig}/connect-token", json={
+            "access_token": "synthetic-user-token", "remote_id": "@SYNTHETIC_IG",
+        })
+        assert result.status_code == 200, result.text
+        assert result.json()["platform_user_id"] == "9988"
+        youtube = app_and_account(client, "youtube")
+        official.youtube_channels.append("UC_OTHER_SYNTHETIC")
+        result = client.post(f"/api/accounts/{youtube}/connect-token", json={
+            "access_token": "synthetic-google-token",
+        })
+        assert result.status_code == 409, result.text
+        assert connect(client, youtube, "youtube").status_code == 200
+
+
+def test_disconnect_wins_against_an_inflight_recheck(owner_runtime, official, monkeypatch):
+    import asyncio
+    from app.services import social_connections
+
+    factory, _ = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, "facebook")
+        assert connect(client, account, "facebook").status_code == 200
+        identity = social_connections.identity
+        disconnect = f"/api/accounts/{account}/credentials"
+
+        async def identity_with_disconnect(*args, **kwargs):
+            result = await identity(*args, **kwargs)
+            removed = await asyncio.to_thread(client.delete, disconnect)
+            assert removed.status_code == 200, removed.text
+            return result
+
+        monkeypatch.setattr(social_connections, "identity", identity_with_disconnect)
+        response = client.post(f"/api/accounts/{account}/connection/check")
+        assert response.status_code == 409, response.text
+        assert not client.get(f"/api/accounts/{account}/connection").json()["connection_verified"]
+
+
+@pytest.mark.parametrize("outcome", ["published", "revoked", "paused", "unknown"])
+def test_live_timer_uses_one_current_owner_approval(owner_runtime, official, outcome):
+    from app import database
+    from app.services import timed_dispatch
+
+    factory, _ = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, "facebook")
+        assert connect(client, account, "facebook").status_code == 200
+        assert client.post("/api/security/resume").status_code == 200
+        identifier, fp = schedule(client, account, "facebook")
+        path = "/api/content/schedule/" + identifier
+        approval = {"mode": "live", "fingerprint": fp}
+        assert client.post(path + "/timer", json=approval).status_code == 409
+        assert client.post(path + "/approve", json=approval).status_code == 200
+        assert client.post(path + "/timer", json={"fingerprint": fp}).status_code == 409
+        armed = client.post(path + "/timer", json=approval)
+        assert armed.status_code == 200, armed.text
+        assert not armed.json()["simulation_only"]
+        due = datetime.fromisoformat(armed.json()["due_at"])
+
+        async def check(at):
+            async with database.async_session_factory() as session:
+                await timed_dispatch.run_due(session, now=at)
+
+        assert client.portal is not None
+        client.portal.call(check, due - timedelta(seconds=1))
+        assert not any(method == "POST" and target.endswith("/feed") for method, _, target in official.calls)
+        if outcome == "revoked":
+            assert client.delete(f"/api/accounts/{account}/credentials").status_code == 200
+        elif outcome == "paused":
+            assert client.post("/api/security/pause").status_code == 200
+        elif outcome == "unknown":
+            official.fail_publish = True
+        client.portal.call(check, due)
+        client.portal.call(check, due + timedelta(seconds=5))
+        result = client.get("/api/content/timers").json()[0]
+        assert result["state"] == ("published" if outcome == "published" else "held")
+        receipt = client.get(path + "/receipt")
+        if outcome in {"published", "unknown"}:
+            assert receipt.json()["status"] == outcome
+        else:
+            assert receipt.status_code == 404
+        calls = [path for method, _, path in official.calls if method == "POST" and path.endswith("/feed")]
+        assert len(calls) == int(outcome in {"published", "unknown"})
+
+
+def test_slot_planner_and_connected_node_share_calendar_without_writes(owner_runtime, official):
+    factory, _ = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, "facebook")
+        assert connect(client, account, "facebook").status_code == 200
+        source = client.post("/api/content/upload", files={"file": ("slot.txt", b"Planning fixture")})
+        assert source.status_code == 201, source.text
+        body = {"asset_id": source.json()["id"], "account_id": account}
+        suggest = "/api/content/schedule/suggest"
+        first = client.post(suggest, json=body).json()
+        assert first["actions_executed"] is False and first["connection_verified"] is True
+        saved = client.post("/api/content/schedule", json={**body, "scheduled_at": first["scheduled_at"]})
+        assert saved.status_code == 201, saved.text
+        next_ = client.post(suggest, json=body).json()
+        assert datetime.fromisoformat(next_["scheduled_at"]) - datetime.fromisoformat(first["scheduled_at"]) == timedelta(days=1)
+        assert client.post("/api/security/resume").status_code == 200
+        graph = client.post("/api/workflows/", json={
+            "name": "Slot fixture",
+            "nodes": [
+                {"id": "start", "node_type": "trigger", "label": "Start", "is_entry_point": True},
+                {"id": "slot", "node_type": "content_analyzer", "label": "Find slot", "config": {"operation": "suggest_slot"}},
+                {"id": "end", "node_type": "end", "label": "End"},
+            ],
+            "edges": [
+                {"source_node_id": "start", "target_node_id": "slot"},
+                {"source_node_id": "slot", "target_node_id": "end"},
+            ],
+        })
+        assert graph.status_code == 201, graph.text
+        value = graph.json()
+        queued = client.post(f"/api/workflows/{value['id']}/execute", json={
+            "expected_revision": value["revision"], "fingerprint": value["fingerprint"], "trigger_data": body,
+        })
+        assert queued.status_code == 202, queued.text
+        run = "/api/workflows/executions/" + queued.json()["id"]
+        wait_until(lambda: client.get(run).json()["status"] == "completed")
+        events = client.get(run).json()["execution_log"]
+        output = next(e["output"] for e in events if e["node_id"] == "slot" and e["event"] == "completed")
+        assert output["suggestion"] == next_
+        assert len(client.get("/api/content/schedule").json()) == 1
+        assert client.get("/api/content/timers").json() == []
+
+
+def test_profile_migration_keeps_existing_armed_timer_in_simulation(owner_runtime):
+    import sqlite3
+
+    factory, path = owner_runtime
+    with sqlite3.connect(path) as session:
+        session.execute("""
+            CREATE TABLE publication_timers (
+                schedule_id VARCHAR(36) PRIMARY KEY, fingerprint VARCHAR(64) NOT NULL,
+                due_at DATETIME NOT NULL, state VARCHAR(24) NOT NULL, reason VARCHAR(256)
+            )
+        """)
+        due = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(sep=" ")
+        session.execute("INSERT INTO publication_timers VALUES (?, ?, ?, ?, ?)",
+                        ("old-timer", "a" * 64, due, "armed", None))
+    with factory() as client:
+        result = client.get("/api/content/timers")
+        assert result.status_code == 200, result.text
+        row = result.json()[0]
+        assert row["schedule_id"] == "old-timer" and row["state"] == "armed"
+        assert row["mode"] == "mock" and row["simulation_only"]

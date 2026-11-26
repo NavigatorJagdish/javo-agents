@@ -1,40 +1,13 @@
-# Explicit timed simulation
+# Content planning and scheduled dispatch
 
-Content schedules remain inert until reviewed, approved in `mock` mode and
-explicitly armed. Approval alone does not start a timer. Live posting remains
-unavailable. The default five-second worker checks at most 20 due timers per
-iteration, serially, with a 30-second dispatch grace period.
+1. In **Content**, choose an imported asset and a destination. Pick a preferred hour in India Standard Time and click **Suggest posting time**. It checks the next 14 days and suggests a slot at least 15 minutes away and at least an hour from saved work for that destination. You can edit the suggested time before saving.
+2. To reuse planning in a graph, choose **Workflows → Use posting time and review**. Copy the trigger data from **Content → Use these selections in a workflow**. The node returns a calendar suggestion to its review step. It has no write access to the calendar or publishing APIs.
+3. Save a schedule in Content. Open **Review preview**, select simulation or real official API publication, then approve the exact snapshot. Check destination, media, caption, visibility and planned time.
+4. Explicitly arm that mode's timer. Approval alone does not arm it. **Publish reviewed content now** is a separate immediate action.
+5. Keep Javo running and automation resumed at the intended time. Inspect the saved timer and receipt. Cancel an armed timer before its due time to prevent dispatch.
 
-1. Create a future schedule with an explicit timezone (UI uses IST).
-2. GET `/api/content/schedule/{id}/preview` and review its exact snapshot.
-3. POST `/api/content/schedule/{id}/approve` with `mode: mock` and its fingerprint.
-4. POST `/api/content/schedule/{id}/timer` with that same fingerprint.
-5. Keep the runtime running and resumed. GET `/api/content/timers` for status;
-   GET the schedule's `/receipt` for a persisted simulated result.
+Live schedules use the same official Facebook Pages, Instagram Professional and YouTube authorization and media checks as manual publishing. At due time the runtime rechecks identity, exact approval and dispatch mode. A durable claim and receipt protect against duplicate dispatch. A provider submission receipt can precede the platform's final processing result.
 
-DELETE the schedule's `/timer` to cancel armed/held work. Executing/completed
-work cannot be declared cancelled. Manual `publish` remains an immediate
-simulation, independently of planned time, using the same approval/dedupe policy.
+Missed, paused, revoked, changed or ambiguous work is held for review. There is no automatic catch-up or resend. If the outcome is unknown, check the platform and receipt before creating a replacement schedule. Old timer records migrate with simulation mode.
 
-Timer states: `armed`, `executing`, `simulated`, `held`, `cancelled`.
-Before dispatch, a conditional database update durably claims armed work.
-The armed fingerprint and current mock approval must still match the content.
-The shared dispatcher checks pause/emergency-stop and persists publication
-intent before the mock connector is called. Receipt uniqueness prevents a
-second dispatch attempt from creating another simulated publication.
-
-At startup, expired armed timers and interrupted executing timers are held.
-Future timers remain armed. At due time, paused/stopped, late, changed,
-unapproved or unconfirmed work is held, not automatically retried. Inspect the
-receipt and create/review/approve a new future schedule when appropriate.
-Resuming autopilot does not release held timers or create a catch-up burst.
-
-Schema is additive: `publication_timers` is created by the existing table
-initialization. Source backups and runtime-user-data backups are separate.
-
-Validation: synchronous real-SQLite policy tests and fixture-based Chrome UI
-approval/arm/cancel checks passed. The real async polling worker, production
-async SQLite concurrency, actual wall-clock firing and full HTTP lifecycle are
-not newly verified because this Windows environment's minimal asyncio probe
-hangs before importing Javo. The added HTTP integration case must pass in a
-working runtime before this feature is considered production-ready.
+API clients send the approved mode and fingerprint to `POST /api/content/schedule/{id}/timer`. The default mode is simulation. Use `GET /api/content/timers` and the schedule's `/receipt` for status. `DELETE` cancels an unclaimed timer.

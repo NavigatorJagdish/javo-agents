@@ -26,7 +26,7 @@ export function GeminiTestSetup({ onSaved }: { onSaved?: () => void }) {
       } : { method: 'DELETE' });
       setKey('');
       setConfirmed(false);
-      await Promise.all(['gemini-test', 'runtime-settings', 'runtime-providers'].map(
+      await Promise.all(['gemini-test', 'runtime-settings', 'runtime-providers', 'provider-models'].map(
         queryKey => cache.invalidateQueries({ queryKey: [queryKey] }),
       ));
       setNotice(enable ? 'Saved. Send a message to test the saved key.' : 'Gemini test mode turned off.');

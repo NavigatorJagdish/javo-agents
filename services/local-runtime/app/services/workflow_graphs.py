@@ -164,7 +164,7 @@ def snapshot(workflow):
     }
 
 
-SUPPORTED_NODES = {"trigger", "ai_prompt", "delay", "condition", "approval", "end"}
+SUPPORTED_NODES = {"trigger", "ai_prompt", "delay", "condition", "approval", "end", "content_analyzer"}
 
 
 class Condition(Input):
@@ -270,6 +270,29 @@ def conditional_review_template():
     ).model_dump(mode="json")
 
 
+def posting_time_template():
+    ids = [str(uuid4()) for _ in range(4)]
+    specs = [
+        ("trigger", "Manual start", {}),
+        ("content_analyzer", "Suggest posting time", {"operation": "suggest_slot"}),
+        ("approval", "Review suggested time", {
+            "instructions": "Check the suggested time and destination and apply it in Content if it fits your plan.",
+        }),
+        ("end", "End", {}),
+    ]
+    return Definition(
+        name="Posting time with owner review",
+        description="Provide an imported asset_id and saved account_id. Optional preferred_hour uses IST.",
+        nodes=[
+            Node(id=ids[i], node_type=kind, label=label, config=config,
+                 is_entry_point=i == 0, position_x=30 + i * 240, position_y=90)
+            for i, (kind, label, config) in enumerate(specs)
+        ],
+        edges=[Edge(source_node_id=source, target_node_id=target)
+               for source, target in zip(ids, ids[1:])],
+    ).model_dump(mode="json")
+
+
 def execution_plan(definition):
     """Bounded manual DAG; conditions select one path, with no parallel fan-out."""
     graph = Definition.model_validate(definition)
@@ -351,6 +374,9 @@ def execution_plan(definition):
                 raise ValueError("AI Prompt token limit must be between1 and1024")
         elif node.node_type == NodeType.CONDITION:
             Condition.model_validate(config)
+        elif node.node_type == NodeType.CONTENT_ANALYZER:
+            if config != {"operation": "suggest_slot"}:
+                raise ValueError("Suggest posting time needs operation=suggest_slot")
         elif node.node_type == NodeType.APPROVAL:
             approvals += 1
             if (

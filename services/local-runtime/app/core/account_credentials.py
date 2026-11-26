@@ -191,17 +191,25 @@ class AccountCredentialStore:
         if reopened is None or _plain(reopened) != expected[0]:
             raise VaultUnavailable("Encrypted credential readback could not be verified")
 
-    def save_verified(self, account_id: str, record: CredentialRecord):
+    def save_verified(
+        self, account_id: str, record: CredentialRecord, *, expected: CredentialRecord | None = None
+    ) -> bool:
         if record.source != "official_verified":
             raise ValueError("Official verification is required")
         value = _plain(record)
-        self.vault(account_id).update(
-            lambda d: d["settings"].update(
-                account_id=account_id, social_version=1, credentials=value
-            )
-        )
-        if _plain(self.read(account_id)) != value:
+        saved = False
+
+        def mutate(document):
+            nonlocal saved
+            if expected is not None and self._decode(document, account_id) != expected:
+                return
+            document["settings"].update(account_id=account_id, social_version=1, credentials=value)
+            saved = True
+
+        self.vault(account_id).update(mutate)
+        if saved and self.read(account_id) != record:
             raise VaultUnavailable("Credential readback did not match")
+        return saved
 
     def clear(self, account_id: str):
         vault = self.vault(account_id)

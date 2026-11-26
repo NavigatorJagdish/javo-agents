@@ -17,6 +17,8 @@ const assert = require('node:assert/strict');
     await authenticate();
     await page.getByRole('button', { name: 'Workflows', exact: true }).click();
     await page.getByRole('heading', { name: 'Workflows', exact: true }).waitFor();
+    await page.getByText(/Start with a template/).waitFor();
+    await page.getByRole('button', { name: 'Use posting time and review', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Use caption draft template', exact: true }).click();
     if(process.env.JAVO_RUNTIME_EXE||process.env.JAVO_TEST_LEGACY_WORKFLOW){
       await page.locator('.react-flow__node').getByText('Draft caption',{exact:true}).click();

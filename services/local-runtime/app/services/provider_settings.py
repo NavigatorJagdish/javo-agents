@@ -171,6 +171,7 @@ def remove_credentials(name: str) -> list[dict]:
 
 GEMINI_TEST_MODEL = "gemini-2.5-flash-lite"
 GEMINI_TEST_DAILY_REQUESTS = 10
+GEMINI_FREE_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", GEMINI_TEST_MODEL)
 
 
 def gemini_test_enabled(document):
@@ -179,14 +180,16 @@ def gemini_test_enabled(document):
     return bool(
         provider["enabled"]
         and key
-        and provider["model"] == GEMINI_TEST_MODEL
+        and provider["model"] in GEMINI_FREE_MODELS
         and document["settings"].get("gemini_test_key_hash")
         == hashlib.sha256(key.encode()).hexdigest()
     )
 
 
-def enable_gemini_test(key=None):
+def enable_gemini_test(key=None, *, model=GEMINI_TEST_MODEL):
     """Bind consent to the exact project key and the reviewed text model."""
+    if model not in GEMINI_FREE_MODELS:
+        raise ValueError("Choose a supported Gemini Free Tier model")
     existing = effective()["providers"]["gemini"]["api_key"]
     key = key or existing
     if not key or not re.fullmatch(r"[A-Za-z0-9_-]{20,256}", key):
@@ -196,7 +199,7 @@ def enable_gemini_test(key=None):
         document["providers"]["gemini"] = {
             "api_key": key,
             "enabled": True,
-            "model": GEMINI_TEST_MODEL,
+            "model": model,
         }
         document["settings"].update(
             default_ai_provider="gemini",

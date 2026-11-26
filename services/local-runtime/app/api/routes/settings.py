@@ -350,21 +350,30 @@ class GeminiTestSetup(BaseModel):
 def get_gemini_test():
     return {
         "enabled": provider_settings.gemini_test_enabled(provider_settings.effective()),
-        "model": provider_settings.GEMINI_TEST_MODEL,
+        "model": provider_settings.effective()["providers"]["gemini"]["model"],
         "daily_requests": provider_settings.GEMINI_TEST_DAILY_REQUESTS,
     }
 
 
 @router.put("/gemini-test")
-def save_gemini_test(body: GeminiTestSetup):
+async def save_gemini_test(body: GeminiTestSetup):
     if not body.confirmed_free_project:
         raise HTTPException(
             422, "Confirm your Gemini project is on the Free tier without active billing."
         )
     try:
-        provider_settings.enable_gemini_test(
-            body.api_key.get_secret_value().strip() if body.api_key else None
+        from app.services.model_inventory import discover
+
+        key = body.api_key.get_secret_value().strip() if body.api_key else (
+            provider_settings.effective()["providers"]["gemini"]["api_key"]
         )
+        if not key:
+            raise ValueError("Enter a Gemini API key")
+        rows = await discover("gemini", key, refresh=True)
+        chosen = next((model for model in provider_settings.GEMINI_FREE_MODELS if model in rows), None)
+        if not chosen:
+            raise HTTPException(409, "Google did not list a compatible Free Tier text model for this project.")
+        provider_settings.enable_gemini_test(key, model=chosen)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
     except VaultUnavailable:
@@ -376,3 +385,9 @@ def save_gemini_test(body: GeminiTestSetup):
 def stop_gemini_test():
     provider_settings.disable_gemini_test()
     return get_gemini_test()
+
+
+@router.get("/ai-providers/{name}/models")
+async def list_provider_models(name: str, refresh: bool = False):
+    from app.services.model_inventory import inventory
+    return await inventory(name, refresh=refresh)

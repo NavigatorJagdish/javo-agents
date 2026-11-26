@@ -106,7 +106,7 @@ class AccountResponse(BaseModel):
 
 
 class OAuthInitiateRequest(Input):
-    remote_id: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9_-]*$")
+    remote_id: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9_@.\-]*$")
     redirect_uri: str = Field(
         default="http://localhost:8000/api/accounts/oauth/callback", max_length=2048
     )
@@ -383,7 +383,7 @@ async def recheck_connection(account_id: str, session: AsyncSession = Depends(ge
     from app.services.social_connections import verified_token, connection_state
 
     account = await owned_account(account_id, session)
-    await verified_token(account, session)
+    await verified_token(account, session, remember_check=True)
     return connection_state(account)
 
 

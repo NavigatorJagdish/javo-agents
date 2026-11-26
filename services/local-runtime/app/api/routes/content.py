@@ -17,6 +17,7 @@ from app.config import get_settings
 from app.core.local_identity import LOCAL_OWNER, OWNER_IDS, ensure_local_owner
 from app.database import get_session
 from app.models.account import SocialAccount
+from app.services.content_planning import SlotInput, suggest_slot
 from app.services.publishing import (
     approve_schedule,
     dispatch_schedule,
@@ -97,6 +98,7 @@ class ApprovalRequest(BaseModel):
 
 
 class TimerRequest(BaseModel):
+    mode: Literal["mock", "live"] = "mock"
     fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
@@ -182,7 +184,7 @@ async def list_content(
         stmt = stmt.where(ContentAsset.status == status_filter)
     if ai_generated is not None:
         stmt = stmt.where(ContentAsset.ai_generated == ai_generated)
-    stmt = stmt.order_by(ContentAsset.created_at.desc()).offset(offset).limit(limit)
+    stmt = stmt.order_by(ContentAsset.created_at.desc(), ContentAsset.id).offset(offset).limit(limit)
     result = await session.execute(stmt)
     return [ContentAssetResponse.model_validate(a) for a in result.scalars().all()]
 
@@ -299,6 +301,13 @@ async def scan_folder(
     )
 
 
+@router.post("/schedule/suggest")
+async def suggest_content_schedule(
+    body: SlotInput, session: AsyncSession = Depends(get_session),
+) -> dict:
+    return await suggest_slot(session, body)
+
+
 @router.post("/schedule", response_model=ScheduleResponse, status_code=status.HTTP_201_CREATED)
 async def create_schedule(
     body: ScheduleCreate,
@@ -379,7 +388,7 @@ async def list_timers(session: AsyncSession = Depends(get_session)) -> list[dict
 async def arm_content_timer(
     schedule_id: str, body: TimerRequest, session: AsyncSession = Depends(get_session)
 ) -> dict:
-    return await arm_timer(session, schedule_id, body.fingerprint)
+    return await arm_timer(session, schedule_id, body.fingerprint, mode=body.mode)
 
 
 @router.delete("/schedule/{schedule_id}/timer")

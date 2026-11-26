@@ -61,18 +61,20 @@ Provider app review, testing-user restrictions, consent verification, quotas and
 
 The callback path must be exactly **`/oauth/return`**. Google desktop OAuth supports a runtime loopback callback such as `http://127.0.0.1:8000/oauth/return`. Use the actual runtime port. Meta requires a callback accepted by your app configuration and routed to this runtime. Javo does not create a public HTTPS relay; do not expose the whole owner API. Keep owner authentication and loopback/host protections. Use a correctly configured callback-only relay if your platform app requires HTTPS, or the verified existing-token path. OAuth callbacks use expiring, single-use account/app-bound state; Google uses PKCE. Callback codes/state and token-bearing URLs are redacted from ordinary logs.
 
+Instagram can resolve a handle or account ID returned by the authorized Page list. Facebook and YouTube use their Page or channel IDs. A blank field works when the grant returns one eligible destination.
+
 ## 5. Review and publish
 
 1. Import a file or create the supported content asset, select the API-connected destination, and save the caption/options.
 2. For Instagram provide a publicly reachable HTTPS image/video URL. Meta fetches this URL; Javo does not upload/host it automatically. The reviewed snapshot includes this URL. Do not use a link whose media can change after review.
 3. For YouTube import a local video, choose private/unlisted/public visibility and the made-for-kids setting. The bounded reviewed upload path supports files up to 128 MiB. The default visibility is private. Unverified Google projects may be restricted by YouTube.
 4. Open **Review preview**, inspect the exact destination/content/options, choose **Real API publication**, then explicitly approve that snapshot.
-5. **Publish now** is a real immediate external action, even if the saved planned time is later. Automation must be resumed. It is not a scheduled live timer. Simulation remains a separate default mode; a simulation button cannot execute an old live approval.
+5. **Publish now** is a real immediate external action, even if the saved planned time is later. Automation must be resumed. To schedule the reviewed publication instead, choose **Arm reviewed publication timer**. Simulation remains a separate default mode; a simulation button cannot execute an old live approval.
 6. Read the saved receipt. “Published” requires a platform ID and successful read-back. Facebook video and YouTube may remain “submitted” while processing. A readable Facebook video ID alone does not certify completed processing. Private/unlisted posts are not public posts. “Unknown” means inspect the provider before doing anything else; do not blindly create another schedule or resend.
 
 Approval binds the exact content/file hash, destination, authorization version and selected mode. Source changes, revocation, pause/stop and mismatched review fingerprints block further mutating calls. Remote side effects already accepted by a provider cannot be undone by emergency stop. No automatic replay follows a timeout or an ambiguous result.
 
-Automatic **live scheduled publishing**, processing reconciliation, more platform adapters, broader chatbot tools and full multi-store profile backup/recovery remain separate work. Existing timed simulation is still available.
+Final platform processing reconciliation, more platform adapters, broader chatbot tools and full multi-store profile backup/recovery remain separate work. See [Content planning and scheduled dispatch](CONTENT_TIMERS.md).
 
 ## Verification boundaries
 
