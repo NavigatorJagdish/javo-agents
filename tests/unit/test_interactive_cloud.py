@@ -15,7 +15,8 @@ from app.services import chat, provider_settings
 
 
 @pytest.mark.asyncio
-async def test_emergency_cancels_chat_without_cancelling_telegram_parent(tmp_path, monkeypatch):
+@pytest.mark.parametrize("stage", ["inventory", "generation"])
+async def test_emergency_cancels_chat_without_cancelling_telegram_parent(tmp_path, monkeypatch, stage):
     manager = ResourceManager(ControlStateStore(str(tmp_path / "control.json")))
     monkeypatch.setattr(manager, "get_metrics", lambda: SimpleNamespace(memory_available_mb=1024))
     monkeypatch.setattr(chat, "get_resource_manager", lambda: manager)
@@ -28,6 +29,18 @@ async def test_emergency_cancels_chat_without_cancelling_telegram_parent(tmp_pat
         },
     )
     started = asyncio.Event()
+
+    async def inventory(provider):
+        assert provider == "openai"
+        if stage == "inventory":
+            started.set()
+            await asyncio.Event().wait()
+        return {
+            "recommended": "gpt-6-luna",
+            "models": [{"id": "gpt-6-luna", "selectable": True}],
+        }
+
+    monkeypatch.setattr(chat.model_inventory, "inventory", inventory)
 
     async def generate(*args, **kwargs):
         started.set()
