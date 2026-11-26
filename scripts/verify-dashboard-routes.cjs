@@ -17,7 +17,8 @@ const dist = path.resolve(__dirname, '../apps/dashboard/dist');
     page.on('pageerror', error => errors.push(error.message));
     const resources = [];
     let timerState = null;
-    let approved = false;
+    let approvedMode = null;
+    let timerMode = 'mock';
     const fingerprint = 'a'.repeat(64);
     await page.route('http://javo.test/**', async route => {
       const url = new URL(route.request().url());
@@ -31,6 +32,7 @@ const dist = path.resolve(__dirname, '../apps/dashboard/dist');
       const url = new URL(route.request().url());
       let body = [];
       if (url.pathname === '/api/settings/') body = { app_version: 'test', ai_daily_budget: 0, ai_monthly_budget: 0 };
+      if (url.pathname === '/api/settings/cloud-models') body = { valid_until: '2030-01-01', models: { openai: ['gpt-6-luna'] } };
       if (url.pathname === '/api/settings/backup') {
         return route.fulfill({ status: 503, json: { detail: 'Persistent backup key is required (fixture)' },
           headers: { 'access-control-allow-origin': '*' } });
@@ -42,18 +44,21 @@ const dist = path.resolve(__dirname, '../apps/dashboard/dist');
         snapshot: { caption: 'Explicit timer fixture' } };
       if (url.pathname === schedulePath + '/approve') {
         assert.equal(route.request().postDataJSON().fingerprint, fingerprint);
-        approved = true; body = { status: 'approved' };
+        approvedMode = route.request().postDataJSON().mode; body = { status: 'approved' };
       }
       if (url.pathname === schedulePath + '/timer') {
         if (route.request().method() === 'POST') {
-          assert(approved, 'UI timer fixture expects explicit approval before arming');
-          assert.equal(route.request().postDataJSON().fingerprint, fingerprint);
+          const input = route.request().postDataJSON();
+          assert(approvedMode, 'UI timer fixture expects explicit approval before arming');
+          assert.equal(input.mode, approvedMode);
+          assert.equal(input.fingerprint, fingerprint);
+          timerMode = input.mode;
           timerState = 'armed';
         } else if (route.request().method() === 'DELETE') timerState = 'cancelled';
         body = { schedule_id: 'timer-fixture', state: timerState };
       }
       if (url.pathname === '/api/content/timers') body = timerState ? [{ schedule_id: 'timer-fixture',
-        state: timerState, due_at: '2030-01-01T12:00:00Z', reason: null }] : [];
+        state: timerState, mode: timerMode, due_at: '2030-01-01T12:00:00Z', reason: null }] : [];
       if (url.pathname === '/api/health/') body = { status: 'healthy', database: 'fixture' };
       if (url.pathname === '/api/health/system') body = { cpu_percent: 1, ram_percent: 20,
         ram_total_mb: 8192, resource_profile: { name: 'fixture', max_concurrent_agents: 1,
@@ -81,6 +86,12 @@ const dist = path.resolve(__dirname, '../apps/dashboard/dist');
     await page.getByRole('button', { name: 'Cancel timer', exact: true }).click();
     await page.getByText('Timed simulation: cancelled.', { exact: false }).waitFor();
     assert.equal(timerState, 'cancelled');
+    await page.getByLabel('Publication mode', { exact: true }).selectOption('live');
+    await page.getByRole('button', { name: 'Approve this exact snapshot for API publication', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'approved for an official API publication' }).waitFor();
+    await page.getByRole('button', { name: 'Arm reviewed publication timer', exact: true }).click();
+    await page.getByText('Scheduled API publication: armed.', { exact: false }).waitFor();
+    assert.equal(timerMode, 'live');
     await page.evaluate(() => { location.hash = '/settings'; });
     await page.getByRole('heading', { name: 'System Settings', exact: true }).waitFor();
     await page.getByText('Daily budget: $0.00', { exact: true }).waitFor();
