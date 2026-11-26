@@ -30,7 +30,17 @@ for (const node of flow.nodes) {
   }
 }
 const brief = {...run('Set brief', {}), workflow_id: '12345678-1234-1234-1234-123456789abc'};
-run('Validate input', brief);
+assert.deepEqual(run('Validate input', brief).trigger_data, {brief: brief.brief});
+const ids = {asset_id:'12345678-1234-1234-1234-123456789abc', account_id:'12345678-1234-1234-1234-123456789def', preferred_hour:19};
+assert.throws(() => run('Validate input', {...brief, asset_id:ids.asset_id}));
+assert.throws(() => run('Validate input', {...brief, ...ids, preferred_hour:24}));
+const validated = run('Validate input', {...brief, ...ids, mode:'live', action:'approve'});
+const submit = byName.get('Submit owner review proposal').parameters.jsonBody;
+const proposal = JSON.parse(new Function('$', '$json', '$execution', 'return '+submit.slice(3,-2))(
+  ref => ({first: () => ({json: values[ref]})}),
+  {id:brief.workflow_id, revision:1, fingerprint:'a'.repeat(64)}, {id:'local-number'}));
+assert.deepEqual(proposal.params.arguments.trigger_data, {brief:brief.brief, ...ids});
+assert.equal(validated.mode, undefined);
 for (const base_url of ['https://evil.invalid', 'http://localhost.evil.invalid', 'http://127.0.0.1@evil.invalid']) {
   assert.throws(() => run('Validate input', {...brief, base_url}));
 }

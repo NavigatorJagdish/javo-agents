@@ -2,11 +2,11 @@
 
 Javo supplies original inactive JSON templates. n8n remains a separately operated
 external service; it is not a Javo dependency or bundled MIT component.
-These templates passed structure and JavaScript contract tests, not an actual
-n8n import/execution acceptance run.
+The bridge submits a proposal against an exact saved Javo revision. Check the
+test evidence for the version you intend to run.
 
 1. Save a supported manual local workflow in Javo. Available templates are caption,
-   Hindi voice script and ideas from supplied source-labelled trends.
+   Hindi voice script, ideas from supplied source-labelled trends, and posting time with owner review.
 2. In Integrations, create an `n8n` grant with `read_status`, `read_workflows`,
    `propose_workflow` and `read_own_results`. Use a short expiry.
 3. In your separate n8n instance, import
@@ -16,6 +16,9 @@ n8n import/execution acceptance run.
    that credential on all five HTTP Request nodes. Never paste the owner token
    or a credential into a Code node, expression, export or workflow JSON.
 5. Set the saved workflow UUID, loopback Javo URL and verified brief in Set brief.
+   For **Posting time with owner review**, also enter the asset and account IDs
+   copied from **Content → Use these selections in a workflow**, and set the
+   preferred hour in IST (default 18). Data reaches a read-only suggestion node.
    `127.0.0.1` means the n8n host; a container/remote host cannot reach Javo through
    its own loopback. This template deliberately does not expose Javo on a LAN.
 6. Run manually. Open Javo Review inbox, inspect the exact graph/prompts/input and
@@ -42,12 +45,12 @@ node scripts/verify-n8n-templates.cjs
 ```
 
 Native Javo exposes16 node definitions with honest execution availability through
-`/api/workflows/node-types`. Trigger, local AI Prompt, Delay, Condition, Approval
-and End execute today. Native conditions choose one safe data-only branch;
+`/api/workflows/node-types`. Trigger, AI Prompt, Delay, Condition, Approval,
+Suggest posting time, and End execute today. Native conditions choose one safe data-only branch;
 approval gates save the actual draft and release the worker until owner review.
 Other types can be saved for planning and are rejected before enqueue.
-Retries, automatic triggers, voice/media nodes and live publishing require
-implementation and independent acceptance. The n8n
+Retries, general automatic graph triggers and voice/media nodes require
+independent implementation and acceptance. Live publication timers are armed in Content. The n8n
 template's control nodes do not make those native Javo nodes executable.
 
 ## Independent engine acceptance

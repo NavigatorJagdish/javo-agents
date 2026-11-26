@@ -43,7 +43,7 @@
         260
       ],
       "parameters": {
-        "jsCode": "return [{json:{base_url:'http://127.0.0.1:8000',workflow_id:'REPLACE_WITH_SAVED_JAVO_WORKFLOW_ID',brief:'Write a short original caption from these verified facts.',max_polls:30}}];",
+        "jsCode": "return [{json:{base_url:'http://127.0.0.1:8000',workflow_id:'REPLACE_WITH_SAVED_JAVO_WORKFLOW_ID',brief:'Write a short original caption from these verified facts.',asset_id:'',account_id:'',preferred_hour:18,max_polls:30}}];",
         "mode": "runOnceForAllItems"
       },
       "onError": "continueErrorOutput"
@@ -58,7 +58,7 @@
         260
       ],
       "parameters": {
-        "jsCode": "const v=$input.first().json;if(!/^http:\\/\\/(127\\.0\\.0\\.1|localhost)(:\\d+)?$/.test(v.base_url)||! /^[a-f0-9-]{36}$/.test(v.workflow_id)||typeof v.brief!=='string'||!v.brief.trim()||v.brief.length>2000)throw new Error('Set a local endpoint, saved workflow UUID and bounded brief.');return [{json:{...v,max_polls:Math.max(1,Math.min(30,Number(v.max_polls)||30))}}];",
+        "jsCode": "const v=$input.first().json;if(!/^http:\\/\\/(127\\.0\\.0\\.1|localhost)(:\\d+)?$/.test(v.base_url)||! /^[a-f0-9-]{36}$/.test(v.workflow_id)||typeof v.brief!=='string'||!v.brief.trim()||v.brief.length>2000)throw new Error('Set a local endpoint, saved workflow UUID and bounded brief.');const id=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;const trigger_data={brief:v.brief};const asset=v.asset_id??'',account=v.account_id??'';if(asset!==''||account!==''){const hour=v.preferred_hour??18;if(typeof asset!=='string'||typeof account!=='string'||!id.test(asset)||!id.test(account)||!Number.isInteger(hour)||hour<0||hour>23)throw new Error('Set both exact Content IDs and an IST hour from 0 to 23.');Object.assign(trigger_data,{asset_id:asset,account_id:account,preferred_hour:hour});}return [{json:{base_url:v.base_url,workflow_id:v.workflow_id,trigger_data,max_polls:Math.max(1,Math.min(30,Number(v.max_polls)||30))}}];",
         "mode": "runOnceForAllItems"
       },
       "onError": "continueErrorOutput"
@@ -117,7 +117,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'javo_propose_workflow','arguments':{request_key:'n8n_'+$execution.id,title:'Reviewed draft from n8n',workflow_id:$json.id,expected_revision:$json.revision,fingerprint:$json.fingerprint,trigger_data:{brief:$('Validate input').first().json.brief} } } }) }}",
+        "jsonBody": "={{ JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'javo_propose_workflow','arguments':{request_key:'n8n_'+$execution.id,title:'Reviewed draft from n8n',workflow_id:$json.id,expected_revision:$json.revision,fingerprint:$json.fingerprint,trigger_data:$('Validate input').first().json.trigger_data } } }) }}",
         "options": {
           "timeout": 15000
         }
