@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 import secrets
+import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
@@ -64,6 +66,29 @@ def test_root_and_health_endpoints(client: TestClient):
     r_diag = client.get("/health/diagnostics")
     assert r_diag.status_code == 200
     assert r_diag.json()["overall"] == "healthy"
+
+
+def test_metrics_use_utc_for_query_and_response(owner_runtime):
+    make_client, database = owner_runtime
+    with make_client() as owner:
+        with closing(sqlite3.connect(database)) as connection, connection:
+            connection.executemany(
+                "INSERT INTO metrics (id, name, metric_type, category, value, recorded_at) "
+                "VALUES (?, 'Views', 'COUNTER', 'CONTENT', 12, ?)",
+                [
+                    ("before", "2026-11-27 10:00:00.000000"),
+                    ("inside", "2026-11-27 12:00:00.000000"),
+                    ("after", "2026-11-27 13:00:00.000000"),
+                ],
+            )
+        response = owner.get("/api/analytics/metrics", params={
+            "start_date": "2026-11-27T17:00:00+05:30",
+            "end_date": "2026-11-27T18:00:00+05:30",
+        })
+        assert response.status_code == 200, response.text
+        assert [(row["id"], row["recorded_at"]) for row in response.json()] == [
+            ("inside", "2026-11-27T12:00:00Z"),
+        ]
 
 
 def test_agents_seeded_and_task_crud(client: TestClient):

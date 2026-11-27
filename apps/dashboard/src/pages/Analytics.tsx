@@ -34,6 +34,9 @@ export function Analytics() {
     }),
     retry: false,
   });
+  const accountLabels = new Map(
+    accounts.data?.map(item => [item.id, `${item.display_name || item.username} · ${item.platform}`]),
+  );
 
   return <section className="space-y-5">
     <h1 className="text-3xl font-bold">Cross-Platform Analytics</h1>
@@ -45,7 +48,7 @@ export function Analytics() {
       <label className="block text-sm">Account
         <select className="ml-2 rounded border bg-transparent p-2" value={account} onChange={event => setAccount(event.target.value)}>
           <option value="">All saved metrics</option>
-          {accounts.data?.map(item => <option key={item.id} value={item.id}>{item.display_name || item.username} · {item.platform}</option>)}
+          {Array.from(accountLabels, ([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
       {accounts.isError && <p role="alert">Account filters could not be loaded.</p>}
@@ -56,9 +59,11 @@ export function Analytics() {
         <p className="text-sm">Showing the latest {metrics.data.length} recorded metrics.</p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr><th className="p-2 text-left">Metric</th><th className="p-2 text-left">Category</th><th className="p-2 text-left">Value</th><th className="p-2 text-left">Recorded</th></tr></thead>
+            <thead><tr><th className="p-2 text-left">Metric</th><th className="p-2 text-left">Account</th><th className="p-2 text-left">Category</th><th className="p-2 text-left">Value</th><th className="p-2 text-left">Recorded</th></tr></thead>
             <tbody>{metrics.data.map(metric => <tr className="border-t" key={metric.id}>
-              <td className="p-2">{metric.name}</td><td className="p-2">{metric.category}</td>
+              <td className="p-2">{metric.name}</td>
+              <td className="p-2">{metric.account_id ? (accountLabels.get(metric.account_id) ?? 'Account details unavailable') : 'Workspace'}</td>
+              <td className="p-2">{metric.category}</td>
               <td className="p-2">{metric.value.toLocaleString()} {metric.unit}</td>
               <td className="p-2">{new Date(metric.recorded_at).toLocaleString()}</td>
             </tr>)}</tbody>

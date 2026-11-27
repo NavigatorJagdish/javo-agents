@@ -7,7 +7,7 @@ from typing import Any, Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,6 +40,11 @@ class MetricResponse(BaseModel):
     unit: Optional[str] = None
     dimensions: Optional[dict[str, Any]] = None
     recorded_at: datetime
+
+    @field_validator("recorded_at")
+    @classmethod
+    def recorded_at_utc(cls, value: datetime) -> datetime:
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
 
 class DashboardResponse(BaseModel):
@@ -126,6 +131,11 @@ async def _get_experiment_or_404(exp_id: str, session: AsyncSession) -> Experime
     return exp
 
 
+def _metric_storage_time(value: datetime) -> datetime:
+    # The database stores metric timestamps as UTC without an offset.
+    return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+
+
 # ---------------------------------------------------------------------------
 # Metrics, Dashboard & Reports
 # ---------------------------------------------------------------------------
@@ -141,9 +151,9 @@ async def get_metrics(
     """Query recorded metrics filtered by date range, category, and account."""
     stmt = select(Metric)
     if start_date is not None:
-        stmt = stmt.where(Metric.recorded_at >= start_date)
+        stmt = stmt.where(Metric.recorded_at >= _metric_storage_time(start_date))
     if end_date is not None:
-        stmt = stmt.where(Metric.recorded_at <= end_date)
+        stmt = stmt.where(Metric.recorded_at <= _metric_storage_time(end_date))
     if category is not None:
         stmt = stmt.where(Metric.category == category)
     if account_id is not None:
