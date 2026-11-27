@@ -63,6 +63,10 @@ The callback path must be exactly **`/oauth/return`**. Google desktop OAuth supp
 
 Instagram can resolve a handle or account ID returned by the authorized Page list. Facebook and YouTube use their Page or channel IDs. A blank field works when the grant returns one eligible destination.
 
+**Automation → Social API connections** also lets you open and recheck a saved account. **Workflows → Use social connection check** adds the same official API check to a reviewed graph.
+
+For a Google Desktop client on this machine, leave the callback field blank to use the current Javo loopback port. A stale saved loopback port is rejected before sign-in. For Meta browser sign-in, save the callback registered in the developer app. An official token can be verified even if the browser callback is unset.
+
 ## 5. Review and publish
 
 1. Import a file or create the supported content asset, select the API-connected destination, and save the caption/options.

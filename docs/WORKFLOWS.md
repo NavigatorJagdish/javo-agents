@@ -56,6 +56,7 @@ are visibly labelled save-only in the editor.
   preserve scalar types; boolean true differs from number1/string"true".
   Missing input fields return false for comparisons, including not_equals.
   Contains is literal text, never regex/code. Conditions grant no permissions.
+- Check social connection: choose an account in the manual run review. The node verifies its current official API grant and stops on credential, permission or network failure.
 - Suggest posting time: `{"operation":"suggest_slot"}`. Trigger data supplies an imported
   `asset_id`, saved `account_id` and optional `preferred_hour` in IST. The result is
   read-only and can feed a Condition, AI Prompt or owner review.

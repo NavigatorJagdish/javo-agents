@@ -14,6 +14,7 @@ class OfficialServices:
         self.updates = deque()
         self.sent = []
         self.bad_scope = False
+        self.social_error = None
         self.bad_audience = False
         self.fail_publish = False
         self.gemini_models = [["gemini-2.5-flash-lite"]]
@@ -163,6 +164,8 @@ class OfficialServices:
                 )
         if host == "graph.facebook.com":
             if path.endswith("/debug_token"):
+                if self.social_error:
+                    return httpx.Response(self.social_error, json={"message": "synthetic-provider-private-diagnostic"})
                 from app.services.social_connections import SCOPES
 
                 token = request.url.params.get("input_token", "")

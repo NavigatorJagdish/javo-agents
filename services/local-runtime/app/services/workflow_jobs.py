@@ -22,6 +22,8 @@ from app.core.runtime_lease import RuntimeLease
 from app.core.usage_ledger import BudgetDenied
 from app.models.security import AuditAction, AuditLog
 from app.services.content_planning import SlotInput, suggest_slot
+from app.services.social_connections import recheck_grant
+from app.services.social_credentials import owned_account
 from app.models.workflow import (
     Workflow,
     WorkflowExecution as Run,
@@ -341,7 +343,7 @@ class WorkflowWorker:
                 if not isinstance(result, dict):
                     raise ValueError("Missing completed-node output")
                 await self._checkpoint(run_id, value)
-                if node.node_type in {NodeType.AI_PROMPT, NodeType.CONTENT_ANALYZER}:
+                if node.node_type in {NodeType.AI_PROMPT, NodeType.CONTENT_ANALYZER, NodeType.SOCIAL_CONNECTION}:
                     previous = result["text"]
                 if node.node_type == NodeType.CONDITION and result.get(
                     "matched"
@@ -389,6 +391,16 @@ class WorkflowWorker:
                     "actions_executed": False,
                     **({"specialist": specialist} if specialist else {}),
                 }
+            elif node.node_type == NodeType.SOCIAL_CONNECTION:
+                account_id = value["input"].get("account_id")
+                if not isinstance(account_id, str) or not 1 <= len(account_id) <= 36:
+                    raise HTTPException(422, "Choose a saved social account before running this workflow")
+                async with db.async_session_factory() as session:
+                    account = await owned_account(account_id, session)
+                    await recheck_grant(account, session)
+                    platform = account.platform.value
+                previous = f"Official API grant verified for {platform}."
+                result = {"text": previous, "connection_verified": True, "platform": platform, "actions_executed": False}
             elif node.node_type == NodeType.CONTENT_ANALYZER:
                 slot_input = SlotInput.model_validate({
                     key: value["input"][key]

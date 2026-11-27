@@ -380,11 +380,9 @@ async def inspect_connection(account_id: str, session: AsyncSession = Depends(ge
 
 @router.post("/{account_id}/connection/check")
 async def recheck_connection(account_id: str, session: AsyncSession = Depends(get_session)):
-    from app.services.social_connections import verified_token, connection_state
+    from app.services.social_connections import recheck_grant
 
-    account = await owned_account(account_id, session)
-    await verified_token(account, session, remember_check=True)
-    return connection_state(account)
+    return await recheck_grant(await owned_account(account_id, session), session)
 
 
 @router.get("/{account_id}/brand-profile", response_model=BrandProfileSchema)

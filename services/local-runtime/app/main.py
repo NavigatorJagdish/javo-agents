@@ -212,6 +212,7 @@ def create_app() -> FastAPI:
 
     @application.get("/oauth/return", response_class=HTMLResponse)
     async def official_oauth_return(request: Request, session: AsyncSession = Depends(get_session)):
+        from html import escape
         from app.services.social_connections import finish
 
         state = request.query_params.get("state", "")
@@ -222,12 +223,15 @@ def create_app() -> FastAPI:
             await finish(state, code, session)
             text = "Account connected and verified. Return to Javo and refresh Accounts. Nothing was published."
             status = 200
+        except HTTPException as error:
+            text = str(error.detail) + " Return to Javo and start a fresh connection attempt."
+            status = error.status_code
         except Exception:
             text = "Connection was not completed. Return to Javo, check developer app settings and start a new connection attempt."
             status = 400
         return HTMLResponse(
             "<!doctype html><html><head><title>Javo connection</title></head><body><h1>Javo account connection</h1><p>"
-            + text
+            + escape(text)
             + "</p></body></html>",
             status_code=status,
             headers={

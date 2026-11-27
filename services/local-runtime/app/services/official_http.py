@@ -24,7 +24,7 @@ HOSTS = {
 
 
 async def official_json(
-    method, url, *, timeout=20, include_headers=False, ai_errors=False, **kwargs
+    method, url, *, timeout=20, include_headers=False, ai_errors=False, social_errors=False, **kwargs
 ):
     parsed = urlsplit(url)
     if (
@@ -50,6 +50,15 @@ async def official_json(
                             403: "This project cannot use the model. Check provider permissions and billing tier.",
                             404: "This model is unavailable for this project. Check the selected model.",
                             429: "Provider quota or rate limit reached. Check project usage before trying again.",
+                        }[status]
+                        raise HTTPException(status, message)
+                    if social_errors and response.status_code in {400, 401, 403, 429}:
+                        status = response.status_code
+                        message = {
+                            400: "The platform rejected the authorization request. Check the developer app, callback and token.",
+                            401: "The platform rejected this access token. Reconnect the account.",
+                            403: "The platform refused access. Check app approval, granted permissions and destination access.",
+                            429: "The platform rate limit was reached. Wait before running another connection check.",
                         }[status]
                         raise HTTPException(status, message)
                     response.raise_for_status()

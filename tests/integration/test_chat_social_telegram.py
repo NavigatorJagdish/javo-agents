@@ -731,3 +731,71 @@ def test_profile_migration_keeps_existing_armed_timer_in_simulation(owner_runtim
         row = result.json()[0]
         assert row["schedule_id"] == "old-timer" and row["state"] == "armed"
         assert row["mode"] == "mock" and row["simulation_only"]
+
+
+def test_gateway_checks_current_google_port_and_missing_meta_callback(owner_runtime, official):
+    factory, _ = owner_runtime
+    with factory() as client:
+        youtube = app_and_account(client, "youtube")
+        link = f"/api/accounts/{youtube}/oauth/initiate"
+        headers = {"Host": "127.0.0.1:8127"}
+        result = client.post(link, json={}, headers=headers)
+        assert result.status_code == 409 and "different port" in result.json()["detail"]
+        saved = client.put("/api/accounts/connection-apps/youtube", json={
+            "client_id": "synthetic-google-client", "redirect_uri": None,
+        })
+        assert saved.status_code == 200
+        result = client.post(link, json={}, headers=headers)
+        assert result.status_code == 200, result.text
+        params = parse_qs(urlsplit(result.json()["authorization_url"]).query)
+        assert params["redirect_uri"] == ["http://127.0.0.1:8127/oauth/return"]
+        assert params["code_challenge_method"] == ["S256"]
+        facebook = app_and_account(client, "facebook")
+        assert client.put("/api/accounts/connection-apps/facebook", json={
+            "client_id": "12345", "redirect_uri": None,
+        }).status_code == 200
+        result = client.post(f"/api/accounts/{facebook}/oauth/initiate", json={}, headers=headers)
+        assert result.status_code == 409 and "registered with your Meta" in result.json()["detail"]
+        assert connect(client, facebook, "facebook").status_code == 200
+
+
+def test_social_api_node_runs_gateway_and_never_emits_provider_error_body(owner_runtime, official):
+    factory, _ = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, "facebook")
+        assert connect(client, account, "facebook").status_code == 200
+        assert client.post("/api/security/resume").status_code == 200
+        graph = client.post("/api/workflows/", json={
+            "name": "Current grant check",
+            "nodes": [
+                {"id": "start", "node_type": "trigger", "label": "Start", "is_entry_point": True},
+                {"id": "check", "node_type": "social_connection", "label": "Check social connection"},
+                {"id": "end", "node_type": "end", "label": "End"},
+            ],
+            "edges": [
+                {"source_node_id": "start", "target_node_id": "check"},
+                {"source_node_id": "check", "target_node_id": "end"},
+            ],
+        })
+        assert graph.status_code == 201, graph.text
+        saved = graph.json()
+        def run(expecting):
+            queued = client.post(f"/api/workflows/{saved['id']}/execute", json={
+                "expected_revision": saved["revision"], "fingerprint": saved["fingerprint"],
+                "trigger_data": {"account_id": account},
+            })
+            assert queued.status_code == 202, queued.text
+            url = "/api/workflows/executions/" + queued.json()["id"]
+            wait_until(lambda: client.get(url).json()["status"] == expecting)
+            response = client.get(url)
+            assert "synthetic-provider-private-diagnostic" not in response.text
+            assert "synthetic-page-token" not in response.text
+            return response.json()
+        check = run("completed")
+        output = next(event["output"] for event in check["execution_log"]
+                      if event["node_id"] == "check" and event["event"] == "completed")
+        assert output["connection_verified"] is True and output["actions_executed"] is False
+        official.social_error = 403
+        blocked = run("failed")
+        assert "refused access" in blocked["error"]
+        assert not any(method == "POST" and path.endswith("/feed") for method, _, path in official.calls)

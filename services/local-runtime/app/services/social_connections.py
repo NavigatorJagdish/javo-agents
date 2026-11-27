@@ -17,7 +17,7 @@ from app.core.account_credentials import credential_store, CredentialRecord
 from app.core.provider_store import ProviderVault, VaultUnavailable
 from app.models.account import AccountStatus
 from app.services.social_credentials import owned_account
-from app.services.official_http import official_json
+from app.services.official_http import official_json as _official_json
 
 PLATFORMS = {"facebook", "instagram", "youtube"}
 GRAPH = "https://graph.facebook.com/v27.0"
@@ -34,6 +34,10 @@ SCOPES = {
         "instagram_content_publish",
     ],
 }
+
+
+async def official_json(method, url, **kwargs):
+    return await _official_json(method, url, social_errors=True, **kwargs)
 
 
 class AppConfiguration(BaseModel):
@@ -140,8 +144,26 @@ def validate_redirect(value):
 def initiate(account, base_url, remote_id=""):
     platform = account.platform.value
     cfg = app_config(platform)
-    redirect = cfg.get("redirect_uri") or base_url.rstrip("/") + "/oauth/return"
+    if remote_id.startswith("@") and platform != "instagram":
+        raise HTTPException(422, "Use the Page or YouTube channel ID for this platform.")
+    redirect = cfg.get("redirect_uri")
+    runtime = urlsplit(base_url)
+    if platform != "youtube" and not redirect:
+        raise HTTPException(409, "Save the callback registered with your Meta developer app, or connect using an official access token.")
+    if not redirect:
+        if runtime.scheme != "http" or runtime.hostname not in {"127.0.0.1", "localhost", "::1"}:
+            raise HTTPException(409, "Open Javo locally or save the registered Google callback.")
+        address = "[::1]" if runtime.hostname == "::1" else "127.0.0.1"
+        redirect = f"http://{address}:{runtime.port or 80}/oauth/return"
     validate_redirect(redirect)
+    callback = urlsplit(redirect)
+    local_hosts = {"127.0.0.1", "localhost", "::1"}
+    if (
+        runtime.hostname in local_hosts and callback.hostname in local_hosts
+        and (runtime.port or (443 if runtime.scheme == "https" else 80))
+        != (callback.port or (443 if callback.scheme == "https" else 80))
+    ):
+        raise HTTPException(409, "The saved callback uses a different port than this Javo runtime. Update the registered callback, or clear it for a Google Desktop client.")
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(64)
     challenge = (
@@ -457,6 +479,11 @@ async def verified_token(account, session, *, remember_check=False):
         if not store.save_verified(account_id, updated, expected=record):
             raise HTTPException(409, "Platform authorization changed during refresh; reconnect")
     return verified["access_token"]
+
+
+async def recheck_grant(account, session):
+    await verified_token(account, session, remember_check=True)
+    return connection_state(account)
 
 
 async def finish(state, code, session):

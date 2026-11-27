@@ -1,3 +1,4 @@
+import { N8nWorkflowTemplates, useOfficialAccounts } from '../components/WorkflowConnections';
 import { useAgentsQuery } from '../api/hooks';
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -73,7 +74,7 @@ type Run = {
     output?: { text?: string; actions_executed?: boolean; matched?: boolean; decision?: string };
   }[];
 };
-const supported = new Set(["trigger", "ai_prompt", "delay", "condition", "approval", "end", "content_analyzer"]);
+const supported = new Set(["trigger", "ai_prompt", "delay", "condition", "approval", "end", "content_analyzer", "social_connection"]);
 const kinds = [
   "trigger",
   "ai_prompt",
@@ -85,6 +86,7 @@ const kinds = [
   "schedule",
   "folder_watcher",
   "account_event",
+  "social_connection",
   "content_analyzer",
   "comment_reply",
   "notification",
@@ -94,7 +96,11 @@ const kinds = [
 ];
 const inputClass =
   "w-full min-w-0 rounded-lg border border-slate-300 dark:border-white/20 bg-white dark:bg-slate-950 px-3 py-2 text-sm";
-const title = (kind: string) => kind === "content_analyzer" ? "suggest posting time" : kind.replaceAll("_", " ");
+const nodeTitles: Record<string, string> = {
+  content_analyzer: 'suggest posting time',
+  social_connection: 'check social connection',
+};
+const title = (kind: string) => nodeTitles[kind] ?? kind.replaceAll('_', ' ');
 function message(error: unknown) {
   const detail =
     error instanceof ApiError
@@ -224,6 +230,17 @@ export const Workflows: React.FC = () => {
     refetchInterval: 2000,
     retry: false,
   });
+  const needsAccount = nodes.some(node => ['social_connection', 'content_analyzer'].includes(node.data.kind));
+  const workflowAccounts = useOfficialAccounts(review && needsAccount);
+  function setRunAccount(accountId: string) {
+    try {
+      const data: unknown = JSON.parse(trigger);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      setTrigger(JSON.stringify({ ...data, account_id: accountId }, null, 2));
+    } catch {
+      setError('Fix Trigger data JSON before selecting a destination.');
+    }
+  }
   const selectedNode = nodes.find((node) => node.id === selected);
 
   useEffect(() => {
@@ -431,24 +448,27 @@ export const Workflows: React.FC = () => {
     setSelected(ids[1]);
     setDirty(true);
   }
-  function scheduleTemplate() {
+  function scheduleTemplate(checkOnly = false) {
     blank();
     const specs = [
       {kind: 'trigger', label: 'Manual start', config: {}},
-      {kind: 'content_analyzer', label: 'Suggest posting time', config: {operation: 'suggest_slot'}},
-      {kind: 'approval', label: 'Review suggested time', config: {instructions: 'Check the suggested time and destination. Apply the suggestion in Content if it fits your plan.'}},
+      checkOnly ? {kind: 'social_connection', label: 'Check social connection', config: {}}
+        : {kind: 'content_analyzer', label: 'Suggest posting time', config: {operation: 'suggest_slot'}},
+      checkOnly ? {kind: 'approval', label: 'Review connection', config: {instructions: 'Read the actual social API grant check before finishing.'}}
+        : {kind: 'approval', label: 'Review suggested time', config: {instructions: 'Check the suggested time and destination. Apply the suggestion in Content if it fits your plan.'}},
       {kind: 'end', label: 'End', config: {}},
     ];
     const ids = specs.map(() => crypto.randomUUID());
-    setName('Posting time with owner review');
-    setDescription('Copy the selected asset and destination from Content into Trigger data, then review the suggested slot.');
+    setName(checkOnly ? 'Social connection check' : 'Posting time with owner review');
+    setDescription(checkOnly ? 'Choose an account in the run review to verify its current official grant.' :
+      'Copy the selected asset and destination from Content into Trigger data, then review the suggested slot.');
     setNodes(specs.map((spec, index) => ({
       id: ids[index], type: 'workflow', position: {x: 30 + index * 240, y: 90},
       data: {...spec, entry: index === 0},
     })));
     setEdges(ids.slice(1).map((target, index) => ({id: crypto.randomUUID(), source: ids[index], target})));
     setConfigs(Object.fromEntries(specs.map((spec, index) => [ids[index], JSON.stringify(spec.config, null, 2)])));
-    setTrigger(JSON.stringify({asset_id: '', account_id: '', preferred_hour: 18}, null, 2));
+    setTrigger(JSON.stringify(checkOnly ? {account_id: ''} : {asset_id: '', account_id: '', preferred_hour: 18}, null, 2));
     setSelected(ids[1]);
     setDirty(true);
   }
@@ -652,8 +672,13 @@ export const Workflows: React.FC = () => {
         <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>template('trends'))}>Use trend ideas template</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(conditionalTemplate)}>Use conditional review template</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(specialistTemplate)}>Use caption and quality review</Button>
-        <Button variant="secondary" disabled={busy} onClick={()=>guard(scheduleTemplate)}>Use posting time and review</Button>
+        <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>scheduleTemplate())}>Use posting time and review</Button>
+        <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>scheduleTemplate(true))}>Use social connection check</Button>
       </div>
+      <details className="rounded-xl border p-3">
+        <summary className="cursor-pointer font-medium">External n8n nodes and templates</summary>
+        <div className="mt-3"><N8nWorkflowTemplates /></div>
+      </details>
       {list.isError && (
         <p role="alert">
           Saved workflows could not be loaded.{" "}
@@ -1241,6 +1266,20 @@ export const Workflows: React.FC = () => {
           publishing or other action tools. Earlier saved output may be passed
           to the next AI node. Results are saved in the local database.
         </p>
+        {needsAccount && <div className="mb-3 space-y-2">
+          <Field label="Fill social account from saved accounts">
+            <select className={inputClass} defaultValue="" onChange={event => {
+              if (event.target.value) setRunAccount(event.target.value);
+            }}>
+              <option value="">{workflowAccounts.isPending ? 'Loading accounts…' : 'Choose an account'}</option>
+              {workflowAccounts.data?.map(account => <option key={account.id} value={account.id}>
+                {account.display_name || account.username} · {account.platform}{account.connection_verified ? '' : ' (setup needed)'}
+              </option>)}
+            </select>
+          </Field>
+          {workflowAccounts.isError && <p role="alert">Could not load saved social accounts.</p>}
+          <Link to="/automation" className="text-sm underline">Manage social connections in Automation</Link>
+        </div>}
         <Field label="Trigger data (JSON)">
           <textarea
             className={`${inputClass} font-mono`}

@@ -33,6 +33,9 @@ const brief = {...run('Set brief', {}), workflow_id: '12345678-1234-1234-1234-12
 assert.deepEqual(run('Validate input', brief).trigger_data, {brief: brief.brief});
 const ids = {asset_id:'12345678-1234-1234-1234-123456789abc', account_id:'12345678-1234-1234-1234-123456789def', preferred_hour:19};
 assert.throws(() => run('Validate input', {...brief, asset_id:ids.asset_id}));
+assert.deepEqual(run('Validate input', {...brief, account_id:ids.account_id}).trigger_data,
+  {brief:brief.brief, account_id:ids.account_id});
+assert.throws(() => run('Validate input', {...brief, account_id:'not-a-saved-id'}));
 assert.throws(() => run('Validate input', {...brief, ...ids, preferred_hour:24}));
 const validated = run('Validate input', {...brief, ...ids, mode:'live', action:'approve'});
 const submit = byName.get('Submit owner review proposal').parameters.jsonBody;

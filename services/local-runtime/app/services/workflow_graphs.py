@@ -164,7 +164,7 @@ def snapshot(workflow):
     }
 
 
-SUPPORTED_NODES = {"trigger", "ai_prompt", "delay", "condition", "approval", "end", "content_analyzer"}
+SUPPORTED_NODES = {"trigger", "ai_prompt", "delay", "condition", "approval", "end", "content_analyzer", "social_connection"}
 
 
 class Condition(Input):
@@ -374,6 +374,9 @@ def execution_plan(definition):
                 raise ValueError("AI Prompt token limit must be between1 and1024")
         elif node.node_type == NodeType.CONDITION:
             Condition.model_validate(config)
+        elif node.node_type == NodeType.SOCIAL_CONNECTION:
+            if config:
+                raise ValueError("Check social connection uses the run's account_id and an empty configuration")
         elif node.node_type == NodeType.CONTENT_ANALYZER:
             if config != {"operation": "suggest_slot"}:
                 raise ValueError("Suggest posting time needs operation=suggest_slot")

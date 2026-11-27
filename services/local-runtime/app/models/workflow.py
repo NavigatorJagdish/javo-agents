@@ -24,6 +24,7 @@ class NodeType(str, enum.Enum):
     SCHEDULE = "schedule"
     FOLDER_WATCHER = "folder_watcher"
     ACCOUNT_EVENT = "account_event"
+    SOCIAL_CONNECTION = "social_connection"
     CONTENT_ANALYZER = "content_analyzer"
     AI_PROMPT = "ai_prompt"
     CONDITION = "condition"

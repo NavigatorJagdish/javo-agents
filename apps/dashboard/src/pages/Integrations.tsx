@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {useSearchParams} from 'react-router-dom';
 import {Card, Button, Modal} from '@javo/design-system';
 import {apiRequest, apiMediaRequest} from '../api/client';
 import {errorText} from '../components/SpeechStudio';
@@ -11,8 +12,10 @@ export const Integrations: React.FC = () => {
   const cache = useQueryClient();
   const catalog = useQuery({queryKey: ['integration-catalog'], queryFn: () => apiRequest<{items: Item[]; message: string; policy: {memory_headroom_mb: number; max_local_workers: number}}>('/api/integrations/catalog'), retry: false});
   const grants = useQuery({queryKey: ['integration-grants'], queryFn: () => apiRequest<Grant[]>('/api/integrations/grants'), retry: false});
-  const [client, setClient] = useState('hermes'); const [label, setLabel] = useState('My local client');
-  const [selected, setSelected] = useState(['read_status']); const [hours, setHours] = useState(24);
+  const [params] = useSearchParams();
+  const n8n = params.get('client') === 'n8n';
+  const [client, setClient] = useState(n8n ? 'n8n' : 'hermes'); const [label, setLabel] = useState(n8n ? 'My n8n workflow' : 'My local client');
+  const [selected, setSelected] = useState(n8n ? ['read_status', 'read_workflows', 'propose_workflow', 'read_own_results'] : ['read_status']); const [hours, setHours] = useState(24);
   const [secret, setSecret] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false); const [confirm, setConfirm] = useState(false);
   async function action(work: () => Promise<void>) {setBusy(true); setNotice(''); try {await work();} catch (e) {setNotice(errorText(e));} finally {setBusy(false);}}
   async function download(format: string) {
