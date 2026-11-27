@@ -17,6 +17,8 @@ class OfficialServices:
         self.social_error = None
         self.bad_audience = False
         self.fail_publish = False
+        self.openai_models = ['gpt-6-luna']
+        self.reject_openai_list = False
         self.gemini_models = [["gemini-2.5-flash-lite"]]
         self.missing_gemini_models = set()
         self.youtube_channels = ["UC_SYNTHETIC"]
@@ -38,7 +40,9 @@ class OfficialServices:
 
         if host == "api.openai.com":
             if path == "/v1/models":
-                return result({"data": [{"id": "gpt-6-luna"}]})
+                if self.reject_openai_list:
+                    return httpx.Response(401, json={"message": "fixture-private-provider-message"})
+                return result({"data": [{"id": model} for model in self.openai_models]})
             if path == "/v1/chat/completions":
                 value = json.loads(request.content)
                 data = json.loads(value["messages"][-1]["content"])

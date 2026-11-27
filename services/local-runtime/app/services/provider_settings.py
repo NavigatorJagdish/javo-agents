@@ -7,7 +7,7 @@ import re
 from urllib.parse import urlsplit
 
 from app.config import get_settings
-from app.core.provider_store import ProviderVault
+from app.core.provider_store import ProviderVault, VaultUnavailable
 
 PROVIDERS = {"ollama", "gemini", "openai"}
 AI_FIELDS = {
@@ -24,9 +24,10 @@ def vault() -> ProviderVault:
     return ProviderVault(settings.provider_config_path, settings.encryption_key)
 
 
-def effective() -> dict:
+def effective(saved: dict | None = None) -> dict:
     s = get_settings()
-    saved = vault().read()
+    if saved is None:
+        saved = vault().read()
     providers = {
         "ollama": {
             "enabled": False,
@@ -136,6 +137,40 @@ def update_provider(name: str, patch: dict) -> list[dict]:
     return metadata()
 
 
+class ProviderChanged(VaultUnavailable):
+    """The saved credentials changed while an external inventory was read."""
+
+
+def _require_snapshot(document, saved, name, *, make_default=False):
+    compare = {"gemini_test_key_hash"} if name == "gemini" else set()
+    if make_default:
+        compare.add("default_ai_provider")
+    if document["providers"].get(name) != saved["providers"].get(name) or any(
+        document["settings"].get(field) != saved["settings"].get(field) for field in compare
+    ):
+        raise ProviderChanged("Provider settings changed while checking the key. Review the saved settings and retry.")
+
+
+def save_discovered(name, *, saved, key, model, enabled, make_default):
+    def save(document):
+        _require_snapshot(document, saved, name, make_default=make_default)
+        current = effective(document)
+        keep_free_test = name == "gemini" and gemini_test_enabled(current) and (
+            current["providers"][name]["api_key"] == key and enabled
+        )
+        document["providers"][name] = {
+            "api_key": key, "model": model, "enabled": enabled,
+            "base_url": "https://api.openai.com/v1" if name == "openai" else None,
+        }
+        if name == "gemini" and not keep_free_test:
+            document["settings"].pop("gemini_test_key_hash", None)
+        if make_default:
+            document["settings"]["default_ai_provider"] = name
+
+    vault().update(save)
+    return next(item for item in metadata() if item["name"] == name)
+
+
 def update_ai_settings(patch: dict) -> dict:
     if set(patch) - AI_FIELDS:
         raise ValueError("Only AI defaults and budgets can be edited here")
@@ -186,7 +221,7 @@ def gemini_test_enabled(document):
     )
 
 
-def enable_gemini_test(key=None, *, model=GEMINI_TEST_MODEL):
+def enable_gemini_test(key=None, *, model=GEMINI_TEST_MODEL, saved=None):
     """Bind consent to the exact project key and the reviewed text model."""
     if model not in GEMINI_FREE_MODELS:
         raise ValueError("Choose a supported Gemini Free Tier model")
@@ -196,6 +231,10 @@ def enable_gemini_test(key=None, *, model=GEMINI_TEST_MODEL):
         raise ValueError("Enter a valid Gemini API key")
 
     def save(document):
+        if saved is not None:
+            _require_snapshot(document, saved, "gemini", make_default=True)
+            if document["settings"].get("cloud_execution_authorized") != saved["settings"].get("cloud_execution_authorized"):
+                raise ProviderChanged("API activation changed while checking the key. Review the saved settings and retry.")
         document["providers"]["gemini"] = {
             "api_key": key,
             "enabled": True,

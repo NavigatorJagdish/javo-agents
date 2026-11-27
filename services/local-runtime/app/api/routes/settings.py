@@ -74,6 +74,13 @@ class AIProviderUpdate(BaseModel):
     api_key: Optional[SecretStr] = None
 
 
+class AutoProviderSetup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_key: SecretStr | None = Field(default=None, max_length=4096)
+    enabled: bool = Field(default=True, strict=True)
+    make_default: bool = Field(default=False, strict=True)
+
+
 class BackupInfo(BaseModel):
     filename: str
     path: str
@@ -203,6 +210,21 @@ def update_ai_provider(name: str, body: AIProviderUpdate) -> AIProviderInfo:
         raise HTTPException(422, str(error)) from None
 
 
+@router.put("/ai-providers/{name}/auto", response_model=AIProviderInfo)
+async def save_auto_provider(name: str, body: AutoProviderSetup) -> AIProviderInfo:
+    from app.services.model_inventory import configure
+
+    key = body.api_key.get_secret_value().strip() if body.api_key is not None else None
+    try:
+        return AIProviderInfo(**await configure(
+            name, key, enabled=body.enabled, make_default=body.make_default and body.enabled
+        ))
+    except provider_settings.ProviderChanged as error:
+        raise HTTPException(409, str(error)) from None
+    except VaultUnavailable:
+        raise HTTPException(503, "Encrypted provider storage is unavailable.") from None
+
+
 @router.delete("/ai-providers/{name}/credentials", response_model=AIProviderInfo)
 def remove_provider_credentials(name: str) -> AIProviderInfo:
     if name not in provider_settings.PROVIDERS:
@@ -223,53 +245,21 @@ async def check_local_provider() -> dict:
 
 @router.post("/ai-providers/{name}/check")
 async def check_cloud_provider(name: str):
-    import httpx
-    import json
+    from app.services.model_inventory import inventory
 
-    if name not in {"openai", "gemini"}:
-        raise HTTPException(404, "Cloud provider not found")
-    cfg = provider_settings.effective()["providers"][name]
-    if not cfg["enabled"] or not cfg["api_key"]:
-        raise HTTPException(409, "Save and enable this API provider first")
-    if name == "openai" and cfg["base_url"].rstrip("/") != "https://api.openai.com/v1":
-        raise HTTPException(422, "Use the official OpenAI endpoint for this connection test")
-    url = (
-        "https://api.openai.com/v1/models"
-        if name == "openai"
-        else "https://generativelanguage.googleapis.com/v1beta/models"
-    )
-    headers = (
-        {"Authorization": "Bearer " + cfg["api_key"]}
-        if name == "openai"
-        else {"x-goog-api-key": cfg["api_key"]}
-    )
     try:
-        async with httpx.AsyncClient(timeout=8, trust_env=False, follow_redirects=False) as client:
-            async with client.stream("GET", url, headers=headers) as response:
-                response.raise_for_status()
-                payload = bytearray()
-                async for chunk in response.aiter_bytes():
-                    payload.extend(chunk)
-                    if len(payload) > 1024 * 1024:
-                        raise ValueError("Inventory too large")
-                data = json.loads(payload)
-        names = [
-            str(m.get("id") or m.get("name", "")).removeprefix("models/")
-            for m in data.get("data", data.get("models", []))[:1000]
-        ]
-        present = cfg["model"] in names
-        return {
-            "reachable": True,
-            "model_listed": present,
-            "message": "API key accepted; selected model is listed. Generation is a separate chat test."
-            if present
-            else "API key accepted. Selected model was not in this inventory; choose an available reviewed model.",
-        }
-    except Exception:
-        raise HTTPException(
-            503,
-            "API connection could not be confirmed. Check the saved key, endpoint and network; no generation was requested.",
-        ) from None
+        checked = await inventory(name, refresh=True)
+    except VaultUnavailable:
+        raise HTTPException(503, "Encrypted provider storage is unavailable.") from None
+    present = any(row["id"] == checked["configured_model"] for row in checked["models"])
+    return {
+        "reachable": True,
+        "model_listed": present,
+        "recommended": checked["recommended"],
+        "message": "API key accepted; selected model is listed. Generation is a separate chat test."
+        if present and checked["recommended"] == checked["configured_model"]
+        else "API key accepted. Use automatic model selection to save a compatible default.",
+    }
 
 
 @router.get("/provider-storage")
@@ -362,18 +352,21 @@ async def save_gemini_test(body: GeminiTestSetup):
             422, "Confirm your Gemini project is on the Free tier without active billing."
         )
     try:
-        from app.services.model_inventory import discover
+        from app.services.model_inventory import discover, recommend
 
+        saved = provider_settings.vault().read()
         key = body.api_key.get_secret_value().strip() if body.api_key else (
-            provider_settings.effective()["providers"]["gemini"]["api_key"]
+            provider_settings.effective(saved)["providers"]["gemini"]["api_key"]
         )
         if not key:
             raise ValueError("Enter a Gemini API key")
         rows = await discover("gemini", key, refresh=True)
-        chosen = next((model for model in provider_settings.GEMINI_FREE_MODELS if model in rows), None)
+        chosen = recommend("gemini", key, rows, free_test=True)
         if not chosen:
             raise HTTPException(409, "Google did not list a compatible Free Tier text model for this project.")
-        provider_settings.enable_gemini_test(key, model=chosen)
+        provider_settings.enable_gemini_test(key, model=chosen, saved=saved)
+    except provider_settings.ProviderChanged as error:
+        raise HTTPException(409, str(error)) from None
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
     except VaultUnavailable:

@@ -6,6 +6,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { putWorkspaceDraft, type WorkspaceMode } from './workspaceDraft';
 import {useQuery} from '@tanstack/react-query';
 import { Button } from '@javo/design-system';
+import { ProviderEditor, type ProviderInfo } from './ProviderEditor';
+import { CloudActivation } from './CloudActivation';
 import { GeminiTestSetup } from './GeminiTestSetup';
 import { ApiError, apiRequest, apiMediaRequest } from '../api/client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -21,6 +23,7 @@ type Provider = 'gemini' | 'openai';
 export function WorkspaceConversation() {
   const [voiceMode, setVoiceMode] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
+  const [setupMode, setSetupMode] = useState<'openai' | 'gemini' | 'gemini-free'>('gemini-free');
   const [captureActive, setCaptureActive] = useState(false);
   const transcriptEnd = useRef<HTMLDivElement>(null);
   const queries = useQueryClient();
@@ -28,8 +31,15 @@ export function WorkspaceConversation() {
   const defaults=useQuery({queryKey:['runtime-settings'],queryFn:()=>apiRequest<{default_ai_provider:string}>('/api/settings/'),retry:false});
   const providers = useQuery({
     queryKey: ['runtime-providers'], retry: false,
-    queryFn: () => apiRequest<Array<{name: string; model: string; enabled: boolean; has_api_key: boolean}>>('/api/settings/ai-providers'),
+    queryFn: () => apiRequest<ProviderInfo[]>('/api/settings/ai-providers'),
   });
+  const providerStorage = useQuery({
+    queryKey: ['provider-storage'],
+    enabled: showSetup,
+    retry: false,
+    queryFn: () => apiRequest<{available: boolean}>('/api/settings/provider-storage'),
+  });
+  const setupProvider = providers.data?.find(item => item.name === setupMode);
   const geminiTest = useQuery({
     queryKey: ['gemini-test'], retry: false,
     queryFn: () => apiRequest<{enabled: boolean}>('/api/settings/gemini-test'),
@@ -168,17 +178,41 @@ export function WorkspaceConversation() {
         </div>
         <div className="javo-chat-top-actions">
           <button type="button" onClick={() => {resetConversation(); setInput('');}} disabled={busy || captureActive}><Plus size={16}/> New chat</button>
-          <button type="button" disabled={busy || captureActive} aria-expanded={showSetup} onClick={() => setShowSetup(value => !value)}><Settings2 size={16}/> API setup</button>
+          <button type="button" disabled={busy || captureActive} aria-expanded={showSetup} onClick={() => {
+            if (!showSetup) setSetupMode(selectedProvider === 'openai' ? 'openai' : 'gemini-free');
+            setShowSetup(value => !value);
+          }}><Settings2 size={16}/> API setup</button>
         </div>
       </div>
 
-      {showSetup && <GeminiTestSetup onSaved={() => {
-        resetConversation();
-        setProvider('gemini');
-        setModelChoice('');
-        setShowSetup(false);
-        setNotice('Gemini test mode saved. Send a short message to test your key.');
-      }}/>}
+      {showSetup && <section className="javo-gemini-setup space-y-3" aria-label="Chat API setup">
+        <div className="flex flex-wrap gap-2">
+          <Button variant={setupMode === 'openai' ? 'primary' : 'secondary'} onClick={() => setSetupMode('openai')}>OpenAI API</Button>
+          <Button variant={setupMode === 'gemini' ? 'primary' : 'secondary'} onClick={() => setSetupMode('gemini')}>Gemini API</Button>
+          <Button variant={setupMode === 'gemini-free' ? 'primary' : 'secondary'} onClick={() => setSetupMode('gemini-free')}>Gemini Free Tier</Button>
+        </div>
+        {setupMode === 'gemini-free' ? <GeminiTestSetup onSaved={() => {
+          resetConversation();
+          setProvider('gemini');
+          setModelChoice('');
+          setShowSetup(false);
+          setNotice('Gemini test mode saved. Send a short message to test your key.');
+        }}/> : <>
+          {setupProvider && <ProviderEditor key={setupMode} provider={setupProvider}
+            available={providerStorage.data?.available === true} preferOnSave
+            onSaved={async saved => {
+              await providers.refetch();
+              if (saved.enabled && saved.has_api_key) {
+                resetConversation();
+                setProvider(saved.name);
+                setModelChoice('');
+              }
+            }}/>}
+          {(providerStorage.isError || providers.isError || providerStorage.data?.available === false) &&
+            <p role="alert">Provider setup is unavailable. Check the local runtime and encrypted storage.</p>}
+          <CloudActivation />
+        </>}
+      </section>}
 
       {history.length === 0 ? <div className="javo-chat-welcome">
         <h2>What are we working on?</h2>

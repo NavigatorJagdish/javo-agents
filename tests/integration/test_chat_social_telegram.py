@@ -799,3 +799,81 @@ def test_social_api_node_runs_gateway_and_never_emits_provider_error_body(owner_
         blocked = run("failed")
         assert "refused access" in blocked["error"]
         assert not any(method == "POST" and path.endswith("/feed") for method, _, path in official.calls)
+
+
+@pytest.mark.parametrize("provider, model", [
+    ("openai", "gpt-4o-mini"), ("gemini", "gemini-3.1-flash-lite"),
+])
+def test_auto_save_discovers_and_persists_compatible_default_without_generation(owner_runtime, official, provider, model):
+    factory, path = owner_runtime
+    key = "synthetic-new-project-key-for-discovery"
+    if provider == "openai":
+        official.openai_models = ["unreviewed-model", "tts-only", model]
+    else:
+        official.gemini_models = [["unreviewed-model"], [model]]
+    with factory() as client:
+        route = f"/api/settings/ai-providers/{provider}/auto"
+        assert client.put(route, json={"api_key": key}, headers={"Authorization": ""}).status_code == 401
+        saved = client.put(route, json={"api_key": key, "make_default": True})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["model"] == model and saved.json()["enabled"]
+        assert key not in saved.text
+        assert key.encode() not in (path.parent / "providers.enc").read_bytes()
+        assert all(method == "GET" for method, _, _ in official.calls)
+        assert client.get("/api/settings/").json()["default_ai_provider"] == provider
+        assert not client.get("/api/settings/").json()["cloud_execution_authorized"]
+    with factory() as client:
+        providers = client.get("/api/settings/ai-providers").json()
+        assert next(item for item in providers if item["name"] == provider)["model"] == model
+
+
+def test_failed_openai_auto_rotation_does_not_replace_saved_key_or_default(owner_runtime, official):
+    factory, _ = owner_runtime
+    with factory() as client:
+        path = "/api/settings/ai-providers/openai/auto"
+        assert client.put(path, json={"api_key":"synthetic-initial-project-key"}).status_code == 200
+        official.openai_models = ["unreviewed-model"]
+        missing = client.put(path, json={"api_key":"synthetic-different-project-key"})
+        assert missing.status_code == 409 and "Existing settings were kept" in missing.json()["detail"]
+        official.reject_openai_list = True
+        rejected = client.put(path, json={"api_key":"synthetic-invalid-project-key"})
+        assert rejected.status_code == 401
+        assert "fixture-private-provider-message" not in rejected.text
+        from app.services import provider_settings
+        saved = provider_settings.effective()["providers"]["openai"]
+        assert saved["api_key"] == "synthetic-initial-project-key" and saved["model"] == "gpt-6-luna"
+
+
+def test_auto_save_does_not_restore_a_key_removed_during_discovery(owner_runtime, official, monkeypatch):
+    from app.services import model_inventory, provider_settings
+
+    factory, _ = owner_runtime
+    with factory() as client:
+        route = "/api/settings/ai-providers/openai/auto"
+        assert client.put(route, json={"api_key":"synthetic-old-discovery-key"}).status_code == 200
+        discover = model_inventory.discover
+
+        async def concurrent_remove(*args, **kwargs):
+            models = await discover(*args, **kwargs)
+            provider_settings.remove_credentials("openai")
+            return models
+
+        monkeypatch.setattr(model_inventory, "discover", concurrent_remove)
+        result = client.put(route, json={})
+        assert result.status_code == 409
+        state = provider_settings.effective()["providers"]["openai"]
+        assert not state["enabled"] and state["api_key"] is None
+
+
+def test_gemini_auto_refresh_preserves_free_mode_for_the_same_key(owner_runtime, official):
+    factory, _ = owner_runtime
+    with factory() as client:
+        saved = client.put("/api/settings/gemini-test", json={
+            "api_key":"synthetic-free-project-discovery-key", "confirmed_free_project":True,
+        })
+        assert saved.status_code == 200 and saved.json()["enabled"]
+        official.gemini_models = [["gemini-3.1-flash-lite"]]
+        result = client.put("/api/settings/ai-providers/gemini/auto", json={})
+        assert result.status_code == 200 and result.json()["model"] == "gemini-3.1-flash-lite"
+        assert client.get("/api/settings/gemini-test").json()["enabled"]
+        assert not client.get("/api/settings/").json()["cloud_execution_authorized"]
