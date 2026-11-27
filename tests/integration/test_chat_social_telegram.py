@@ -877,3 +877,47 @@ def test_gemini_auto_refresh_preserves_free_mode_for_the_same_key(owner_runtime,
         assert result.status_code == 200 and result.json()["model"] == "gemini-3.1-flash-lite"
         assert client.get("/api/settings/gemini-test").json()["enabled"]
         assert not client.get("/api/settings/").json()["cloud_execution_authorized"]
+
+
+@pytest.mark.parametrize("code, phrase", [
+    ("credit_balance_exhausted", "API credits are exhausted"),
+    ("project_spend_limit_exceeded", "project's API spend limit"),
+    ("rate_limit_exceeded", "request or token rate limit"),
+])
+def test_openai_rejections_explain_next_step_without_replaying_or_exposing_response(owner_runtime, official, code, phrase):
+    factory, _ = owner_runtime
+    with factory() as client:
+        activate(client)
+        official.openai_generation_error = code
+        reply = client.post("/api/chat/message", json={"transcript": "local diagnostic", "provider": "openai"})
+        assert reply.status_code == 429 and phrase in reply.json()["detail"]
+        assert "synthetic-private-response" not in reply.text
+        assert sum(path.endswith("/chat/completions") for _, _, path in official.calls) == 1
+
+
+def test_openai_null_output_produces_an_actionable_error(owner_runtime, official):
+    factory, _ = owner_runtime
+    with factory() as client:
+        activate(client)
+        official.openai_empty_response = True
+        reply = client.post("/api/chat/message", json={"transcript": "local diagnostic", "provider": "openai"})
+        assert reply.status_code == 502 and "no visible text" in reply.json()["detail"]
+
+
+def test_chat_does_not_send_old_model_selection_to_a_replacement_project(owner_runtime, official, monkeypatch):
+    from app.services import model_inventory, provider_settings
+
+    factory, _ = owner_runtime
+    with factory() as client:
+        activate(client)
+        original = model_inventory.inventory
+
+        async def rotated(*args, **kwargs):
+            models = await original(*args, **kwargs)
+            provider_settings.update_provider("openai", {"api_key": "synthetic-replacement-project"})
+            return models
+
+        monkeypatch.setattr(model_inventory, "inventory", rotated)
+        reply = client.post("/api/chat/message", json={"transcript": "local diagnostic", "provider": "openai"})
+        assert reply.status_code == 409 and "key changed" in reply.json()["detail"]
+        assert not any(path.endswith("/chat/completions") for _, _, path in official.calls)

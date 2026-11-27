@@ -5,7 +5,7 @@ import json
 from uuid import uuid4
 
 from fastapi import HTTPException
-from app.core.ai_router import get_ai_router
+from app.core.ai_router import CloudActivationRequired, get_ai_router
 from app.core.usage_ledger import BudgetDenied
 from app.core.resource_manager import get_resource_manager, WorkAdmissionRefused
 from app.services import model_inventory, provider_settings
@@ -29,7 +29,8 @@ def selected_provider(provider=None):
 
 async def reply(text, history, provider=None, language="hinglish", *, model=None):
     name = selected_provider(provider)
-    config = provider_settings.effective()["providers"].get(name, {})
+    document = provider_settings.effective()
+    config = document["providers"].get(name, {})
     if not config.get("enabled") or not config.get("api_key"):
         raise HTTPException(
             503, "Connect an API key using API setup on the Dashboard, or Settings."
@@ -50,7 +51,7 @@ async def reply(text, history, provider=None, language="hinglish", *, model=None
     async def generate():
         nonlocal invoked
         invoked = True
-        available = await model_inventory.inventory(name)
+        available = await model_inventory.inventory(name, document=document)
         chosen = model or available["recommended"]
         if chosen is None or not any(
             row["id"] == chosen and row["selectable"] for row in available["models"]
@@ -59,7 +60,8 @@ async def reply(text, history, provider=None, language="hinglish", *, model=None
                 409, "No matching chat model is available under the saved API settings. Refresh models and review the available choices."
             )
         return await get_ai_router().generate(
-            prompt, system_prompt=system, provider=name, model=chosen, fallback_to_local=False
+            prompt, system_prompt=system, provider=name, model=chosen, fallback_to_local=False,
+            expected_api_key=config["api_key"],
         )
 
     try:
@@ -82,6 +84,8 @@ async def reply(text, history, provider=None, language="hinglish", *, model=None
         if asyncio.current_task().cancelling():
             raise
         raise HTTPException(409, "Chat was stopped. No automatic resend was made.") from None
+    except CloudActivationRequired as error:
+        raise HTTPException(503, str(error)) from None
     except BudgetDenied as error:
         raise HTTPException(429, str(error)) from None
     except HTTPException:

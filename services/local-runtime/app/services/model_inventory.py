@@ -120,10 +120,11 @@ async def configure(provider, replacement_key, *, enabled=True, make_default=Fal
     )
 
 
-async def inventory(provider, *, refresh=False):
+async def inventory(provider, *, refresh=False, document=None):
     if provider not in RATES:
         raise HTTPException(404, "Choose OpenAI or Gemini")
-    document = provider_settings.effective()
+    if document is None:
+        document = provider_settings.effective()
     cfg = document["providers"][provider]
     key = cfg["api_key"]
     if not key or not cfg["enabled"]:

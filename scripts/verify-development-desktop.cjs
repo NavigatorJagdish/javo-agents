@@ -11,6 +11,7 @@ const path = require('node:path');
   const profile = fs.mkdtempSync(path.join(tempRoot, 'javo-development-'));
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('JAVO_') && name !== 'ELECTRON_RUN_AS_NODE'));
   const env = {...inherited, JAVO_USER_DATA_DIR: profile};
+  const failures = [];
   let app;
   let base;
   try {
@@ -37,14 +38,28 @@ const path = require('node:path');
     await page.getByText('Completed AI requests: 0',{exact:true}).waitFor();
     await app.close();
     app = null;
-    await assert.rejects(fetch(base+'/auth/status', {signal:AbortSignal.timeout(1000)}));
-    console.log('DEVELOPMENT_ELECTRON_VENV_START_PAGES_QUIT_NO_ORPHAN_OK');
+    await assert.rejects(
+      fetch(base+'/auth/status', {signal:AbortSignal.timeout(3000)}),
+      error => error.cause?.code === 'ECONNREFUSED',
+    );
+  } catch (error) {
+    failures.push(error);
   } finally {
-    if (app) await app.close();
-    // Never recurse into a supplied/owner profile or a symlink.
-    assert.equal(path.dirname(path.resolve(profile)), tempRoot);
-    assert(/^javo-development-/.test(path.basename(profile)));
-    assert.equal(fs.lstatSync(profile).isSymbolicLink(), false);
-    fs.rmSync(profile,{recursive:true,force:true});
+    try {
+      if (app) await app.close();
+    } catch (error) {
+      failures.push(error);
+    }
+    try {
+      // Never recurse into a supplied/owner profile or a symlink.
+      assert.equal(path.dirname(fs.realpathSync(profile)), tempRoot);
+      assert(/^javo-development-/.test(path.basename(profile)));
+      assert.equal(fs.lstatSync(profile).isSymbolicLink(), false);
+      await fs.promises.rm(profile, {recursive:true, force:true, maxRetries:10, retryDelay:200});
+    } catch (error) {
+      failures.push(error);
+    }
   }
+  if (failures.length) throw new AggregateError(failures, 'Development desktop verification failed');
+  console.log('DEVELOPMENT_ELECTRON_VENV_START_PAGES_QUIT_NO_ORPHAN_OK');
 })().catch(error=>{ console.error(error); process.exit(1); });

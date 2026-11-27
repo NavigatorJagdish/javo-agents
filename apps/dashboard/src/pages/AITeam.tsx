@@ -179,7 +179,7 @@ export const AITeam: React.FC = () => {
                 {!agent.supported_actions.length ? 'unavailable' : agent.is_enabled ? agent.status : 'disabled'}
               </Badge>
             </div>
-            <p className="text-sm mt-3">{agent.description}</p>
+            <p className="text-sm mt-3">{agent.draft_label ? `${agent.draft_label} using your supplied brief.` : agent.description}</p>
             <p className="text-xs mt-2 text-slate-500">
               Version {agent.version}
             </p>
@@ -229,7 +229,7 @@ export const AITeam: React.FC = () => {
       >
         {selected && (
           <div className="space-y-4">
-            <p>{selected.description}</p>
+            <p>{selected.draft_label ? `${selected.draft_label} using your supplied brief.` : selected.description}</p>
             {!selected.supported_actions.length ? (
               <p>
                 This module is still under development. No runnable operation or

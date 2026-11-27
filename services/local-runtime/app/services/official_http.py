@@ -23,6 +23,37 @@ HOSTS = {
 }
 
 
+OPENAI_QUOTA_MESSAGES = {
+    "credit_balance_exhausted": "OpenAI API credits are exhausted. Check Billing for the organization that owns this key.",
+    "project_spend_limit_exceeded": "OpenAI reached this project's API spend limit. Check the project's limits.",
+    "organization_spend_limit_exceeded": "OpenAI reached this organization's API spend limit. Check the organization's limits.",
+    "organization_usage_limit_exceeded": "OpenAI reached this organization's approved API usage limit. Review the organization's limits.",
+    "insufficient_quota": "OpenAI API quota is unavailable. Check the API credit balance and project or organization limits.",
+    "rate_limit_exceeded": "OpenAI's request or token rate limit was reached. Wait before retrying the message.",
+}
+
+
+async def _openai_quota_message(response):
+    # Inspect only a bounded error code. Provider text can contain private data.
+    body = bytearray()
+    try:
+        async for chunk in response.aiter_bytes():
+            if len(body) + len(chunk) > 16384:
+                return None
+            body.extend(chunk)
+        envelope = json.loads(body)
+    except (ValueError, httpx.HTTPError):
+        return None
+    error = envelope.get("error") if isinstance(envelope, dict) else None
+    if not isinstance(error, dict):
+        return None
+    code = error.get("code")
+    if isinstance(code, str) and code in OPENAI_QUOTA_MESSAGES:
+        return OPENAI_QUOTA_MESSAGES[code]
+    kind = error.get("type")
+    return OPENAI_QUOTA_MESSAGES.get(kind) if isinstance(kind, str) else None
+
+
 async def official_json(
     method, url, *, timeout=20, include_headers=False, ai_errors=False, social_errors=False, **kwargs
 ):
@@ -51,6 +82,8 @@ async def official_json(
                             404: "This model is unavailable for this project. Check the selected model.",
                             429: "Provider quota or rate limit reached. Check project usage before trying again.",
                         }[status]
+                        if status == 429 and parsed.hostname == "api.openai.com":
+                            message = await _openai_quota_message(response) or message
                         raise HTTPException(status, message)
                     if social_errors and response.status_code in {400, 401, 403, 429}:
                         status = response.status_code

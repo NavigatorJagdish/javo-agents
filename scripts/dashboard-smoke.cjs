@@ -120,6 +120,36 @@ const assert = require('node:assert/strict');
     await page.getByRole('status').filter({ hasText: 'Saved credentials removed' }).waitFor();
     assert.equal(await page.getByLabel('Enable gemini', { exact: true }).isChecked(), false);
     console.log('PROVIDER_ENCRYPTED_SAVE_RELOAD_REDACTION_REMOVE_OK');
+    await page.evaluate(() => { location.hash = '/security'; });
+    await page.getByRole('heading', {name:'Security & Privacy Firewall', exact:true}).waitFor();
+    await page.getByText('No saved device pairing records.',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Pixel 9 Pro (Javo Companion)',{exact:true}).count(),0);
+    const ownerHeaders = {Authorization:'Bearer '+process.env.JAVO_OWNER_ACCESS_TOKEN};
+    const paired = await page.request.post(new URL('/api/devices/pair', process.env.JAVO_SMOKE_URL).href, {
+      headers: ownerHeaders, data:{device_name:'Disposable smoke device'},
+    });
+    assert.equal(paired.status(),201);
+    const {code}=await paired.json();
+    const confirmed = await page.request.post(new URL('/api/devices/pair/'+code+'/confirm',process.env.JAVO_SMOKE_URL).href,{
+      headers: ownerHeaders, data:{},
+    });
+    assert.equal(confirmed.status(),201);
+    await page.evaluate(() => { location.hash = '/skills'; });
+    await page.getByRole('heading',{name:'Core skills',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Social Caption Optimizer',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Promote to Verified',exact:true}).count(),0);
+    await page.evaluate(() => { location.hash = '/security'; });
+    await page.getByText('Disposable smoke device',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Remove device record',exact:true}).click();
+    await page.getByRole('button',{name:'Confirm action',exact:true}).click();
+    await page.getByText('No saved device pairing records.',{exact:true}).waitFor();
+    await page.evaluate(() => { location.hash = '/analytics'; });
+    await page.getByText('No recorded metrics for this period.',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Total Impressions',{exact:true}).count(),0);
+    await page.evaluate(() => { location.hash = '/github'; });
+    await page.getByRole('link',{name:'Open private source repository',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Check All Releases',exact:true}).count(),0);
+    console.log('REAL_DEVICE_RECORDS_SKILL_MANIFESTS_ANALYTICS_AND_RELEASES_OK');
     assert.deepEqual(errors, [], 'Browser JavaScript errors');
     console.log('DASHBOARD_BROWSER_FLOW_OK');
   } finally { await browser.close(); }

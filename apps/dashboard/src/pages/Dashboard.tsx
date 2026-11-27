@@ -1,12 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../api/client';
-import { useHealthQuery } from '../api/hooks';
+import { useHealthQuery, useSystemQuery } from '../api/hooks';
 import {WorkspaceConversation} from '../components/WorkspaceConversation';
-type SystemInfo = { cpu_percent: number; ram_percent: number; ram_total_mb: number;
-  resource_profile: { name: string; max_concurrent_agents: number; memory_headroom_mb: number; basis: string } };
 export function Dashboard() {
   const health = useHealthQuery();
-  const system = useQuery({ queryKey: ['system'], queryFn: () => apiRequest<SystemInfo>('/api/health/system'), refetchInterval: 15000, retry: false });
+  const system = useSystemQuery();
   const schedules = useQuery({ queryKey: ['schedules'], queryFn: () => apiRequest<Array<{ id: string; status: string; scheduled_at: string }>>('/api/content/schedule'), retry: false });
   return <section className="space-y-6 text-slate-900 dark:text-slate-100">
     <WorkspaceConversation/>

@@ -36,7 +36,7 @@ import {
 } from '@javo/design-system';
 import { apiRequest } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
-import { useEmergencyStopMutation, useHealthQuery } from '../api/hooks';
+import { useEmergencyStopMutation, useHealthQuery, useSystemQuery } from '../api/hooks';
 
 export const MainLayout: React.FC = () => {
   const location = useLocation();
@@ -59,6 +59,7 @@ export const MainLayout: React.FC = () => {
 
   const healthQuery = useHealthQuery();
   const health = healthQuery.data;
+  const system = useSystemQuery();
   const runtimeOnline = healthQuery.isSuccess && health?.status === 'healthy';
   const control = useQuery({ queryKey: ['runtime-control'], queryFn: () => apiRequest<{ paused: boolean; emergency_stopped: boolean }>('/api/security/autopilot-status'), refetchInterval: 5000, retry: false });
   const emergencyStopped = control.data?.emergency_stopped ?? false;
@@ -155,7 +156,7 @@ export const MainLayout: React.FC = () => {
                   </Badge>
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  CPU {health?.cpu_percent ?? '—'}% • RAM {health?.memory_percent ?? '—'}%
+                  {system.data ? `CPU ${system.data.cpu_percent}% • RAM ${system.data.ram_percent}%` : 'System metrics unavailable'}
                 </p>
               </div>
               <button
@@ -265,9 +266,6 @@ export const MainLayout: React.FC = () => {
 
         {/* Page Outlet */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
-          {location.pathname === '/analytics' && <p className="mb-4 rounded-xl border border-slate-200 dark:border-white/10 p-3 text-xs text-slate-600 dark:text-slate-400">
-            Analytics includes sample charts. Check connected account reports for actual results.
-          </p>}
           <RouteContent><Outlet /></RouteContent>
         </main>
       </div>

@@ -41,6 +41,10 @@ class AIResponse:
     raw: dict[str, Any] = field(default_factory=dict)
 
 
+class CloudActivationRequired(RuntimeError):
+    """The saved local cloud activation or limits cannot admit generation."""
+
+
 class AIRouter:
     """Routes AI requests across Ollama, Gemini, and OpenAI-compatible providers."""
 
@@ -92,13 +96,13 @@ class AIRouter:
             provider_settings.vault().read()["settings"].get("cloud_execution_authorized")
             is not True
         ):
-            raise RuntimeError(
-                "Enable cloud API requests explicitly in Settings and save positive usage limits"
+            raise CloudActivationRequired(
+                "The key can be saved now. To send a message, explicitly enable API requests and save daily and monthly limits in Dashboard → API setup or Settings."
             )
 
         limits = provider_settings.effective()["settings"]
         if limits["ai_daily_budget"] <= 0 or limits["ai_monthly_budget"] <= 0:
-            raise RuntimeError("Cloud budget limits must both be positive")
+            raise CloudActivationRequired("Save daily and monthly API limits above zero before sending a message.")
 
     def _estimate_cost(
         self, model: str, prompt_tokens: int, completion_tokens: int, provider: str
@@ -125,6 +129,7 @@ class AIRouter:
         max_tokens: Optional[int] = None,
         classification: DataClassification = DataClassification.INTERNAL,
         fallback_to_local: bool = False,
+        expected_api_key: str | None = None,
     ) -> AIResponse:
         """Route a text generation request with privacy firewall and budget checks."""
         configuration = provider_settings.effective()
@@ -180,7 +185,15 @@ class AIRouter:
             else:
                 raise
 
+        if expected_api_key is not None and configuration["providers"][chosen_provider]["api_key"] != expected_api_key:
+            from fastapi import HTTPException
+
+            raise HTTPException(409, "The provider key changed while checking models. Review the selected provider before sending again.")
         config = self._provider_config(chosen_provider)
+        if expected_api_key is not None and config["api_key"] != expected_api_key:
+            from fastapi import HTTPException
+
+            raise HTTPException(409, "The provider key changed while checking models. Review the selected provider before sending again.")
         if chosen_provider != "ollama" and not config["api_key"]:
             from fastapi import HTTPException
 
@@ -238,11 +251,11 @@ class AIRouter:
                 )
             elif chosen_provider == AIProvider.GEMINI.value:
                 resp = await self._call_gemini(
-                    sanitized_prompt, sanitized_system, selected_model, temperature, max_tok
+                    sanitized_prompt, sanitized_system, selected_model, temperature, max_tok, config
                 )
             elif chosen_provider == AIProvider.OPENAI.value:
                 resp = await self._call_openai(
-                    sanitized_prompt, sanitized_system, selected_model, temperature, max_tok
+                    sanitized_prompt, sanitized_system, selected_model, temperature, max_tok, config
                 )
             else:
                 raise ValueError("Unsupported AI provider")
@@ -336,10 +349,11 @@ class AIRouter:
         model: Optional[str],
         temperature: float,
         max_tokens: int,
+        config: dict | None = None,
     ) -> AIResponse:
         settings = get_settings()
         self._check_budget("gemini")
-        override = self._provider_config("gemini")
+        override = config if config is not None else self._provider_config("gemini")
         api_key = override.get("api_key")
         if not api_key:
             raise RuntimeError("Gemini API key is not configured")
@@ -403,10 +417,11 @@ class AIRouter:
         model: Optional[str],
         temperature: float,
         max_tokens: int,
+        config: dict | None = None,
     ) -> AIResponse:
         settings = get_settings()
         self._check_budget("openai")
-        override = self._provider_config("openai")
+        override = config if config is not None else self._provider_config("openai")
         api_key = override.get("api_key")
         if not api_key:
             raise RuntimeError("OpenAI API key is not configured")
@@ -439,8 +454,11 @@ class AIRouter:
         )
 
         choices = data.get("choices", [])
-        content = choices[0].get("message", {}).get("content", "") if choices else ""
-        usage = data.get("usage", {})
+        message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+        text = message.get("content") if isinstance(message, dict) else None
+        content = text if isinstance(text, str) else ""
+        usage_data = data.get("usage")
+        usage = usage_data if isinstance(usage_data, dict) else {}
         prompt_tokens = int(usage.get("prompt_tokens", 0))
         completion_tokens = int(usage.get("completion_tokens", 0))
         reported = all(

@@ -17,6 +17,8 @@ class OfficialServices:
         self.social_error = None
         self.bad_audience = False
         self.fail_publish = False
+        self.openai_generation_error = None
+        self.openai_empty_response = False
         self.openai_models = ['gpt-6-luna']
         self.reject_openai_list = False
         self.gemini_models = [["gemini-2.5-flash-lite"]]
@@ -44,6 +46,14 @@ class OfficialServices:
                     return httpx.Response(401, json={"message": "fixture-private-provider-message"})
                 return result({"data": [{"id": model} for model in self.openai_models]})
             if path == "/v1/chat/completions":
+                if self.openai_generation_error:
+                    return httpx.Response(429, json={"error": {
+                        "code": self.openai_generation_error,
+                        "type": "insufficient_quota",
+                        "message": "synthetic-private-response-must-be-redacted",
+                    }})
+                if self.openai_empty_response:
+                    return result({"choices": [{"message": {"content": None}}], "usage": None})
                 value = json.loads(request.content)
                 data = json.loads(value["messages"][-1]["content"])
                 assert value.get("store") is False

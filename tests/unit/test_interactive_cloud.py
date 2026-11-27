@@ -30,7 +30,7 @@ async def test_emergency_cancels_chat_without_cancelling_telegram_parent(tmp_pat
     )
     started = asyncio.Event()
 
-    async def inventory(provider):
+    async def inventory(provider, **kwargs):
         assert provider == "openai"
         if stage == "inventory":
             started.set()
