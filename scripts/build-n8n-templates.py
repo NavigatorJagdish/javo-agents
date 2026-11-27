@@ -33,7 +33,19 @@ def main():
             'conditions': [{'id': 'condition', 'leftValue': expression, 'rightValue': True, 'operator': {'type': 'boolean', 'operation': 'true', 'singleValue': True}}], 'combinator': 'and'}}, 2.2)
     node('Manual start', 'manualTrigger', {}, 1)
     node('Optional scheduled start', 'scheduleTrigger', {'rule': {'interval': [{'field': 'cronExpression', 'expression': '0 9 * * *'}]}}, 1.2, disabled=True)
-    code('Set brief', "return [{json:{base_url:'http://127.0.0.1:8000',workflow_id:'REPLACE_WITH_SAVED_JAVO_WORKFLOW_ID',brief:'Write a short original caption from these verified facts.',asset_id:'',account_id:'',preferred_hour:18,max_polls:30}}];")
+    fields = {
+        'base_url': 'http://127.0.0.1:8000',
+        'workflow_id': 'REPLACE_WITH_SAVED_JAVO_WORKFLOW_ID',
+        'brief': 'Write a short original caption from these verified facts.',
+        'asset_id': '',
+        'account_id': '',
+        'preferred_hour': 18,
+        'max_polls': 30,
+    }
+    node('Set brief', 'set', {'assignments': {'assignments': [
+        {'id': name, 'name': name, 'value': value, 'type': 'number' if isinstance(value, int) else 'string'}
+        for name, value in fields.items()
+    ]}, 'options': {}}, 3.4)
     code('Validate input', "const v=$input.first().json;if(!/^http:\\/\\/(127\\.0\\.0\\.1|localhost)(:\\d+)?$/.test(v.base_url)||! /^[a-f0-9-]{36}$/.test(v.workflow_id)||typeof v.brief!=='string'||!v.brief.trim()||v.brief.length>2000)throw new Error('Set a local endpoint, saved workflow UUID and bounded brief.');const id=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;const trigger_data={brief:v.brief};const asset=v.asset_id??'',account=v.account_id??'';if(asset!==''||account!==''){if(typeof account!=='string'||!id.test(account))throw new Error('Set the exact saved social account ID.');trigger_data.account_id=account;}if(asset!==''){const hour=v.preferred_hour??18;if(typeof asset!=='string'||!id.test(asset)||!Number.isInteger(hour)||hour<0||hour>23)throw new Error('Set the exact asset ID and an IST hour from 0 to 23.');Object.assign(trigger_data,{asset_id:asset,preferred_hour:hour});}return [{json:{base_url:v.base_url,workflow_id:v.workflow_id,trigger_data,max_polls:Math.max(1,Math.min(30,Number(v.max_polls)||30))}}];")
     http('Read saved workflows', "={{ JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'javo_list_workflows','arguments':{} } }) }}")
     code('Select exact saved revision', "const r=$input.first().json;if(r.error||r.result?.isError)throw new Error('Workflow read refused');const rows=JSON.parse(r.result.content[0].text);const id=$('Validate input').first().json.workflow_id;const v=rows.find(x=>x.id===id&&x.execution_available);if(!v)throw new Error('Choose an executable workflow from the first20 saved entries.');return [{json:v}];")
@@ -62,7 +74,14 @@ def main():
             else:
                 connect(item['name'], 'Safe error report', 1)
     assert len(names) == len(set(names))
-    workflow = {'name': 'Javo reviewed local drafting — complete manual bridge', 'nodes': nodes, 'connections': connections,
+    positions = [
+        (0, 0), (0, 160), (240, 0), (480, 0), (720, 0), (960, 0), (1200, 0), (1440, 0),
+        (1440, 260), (1680, 260), (1920, 260), (2160, 260), (2400, 420),
+        (2400, 200), (2640, 200), (2640, 420), (2640, 620),
+    ]
+    for item, position in zip(nodes, positions, strict=True):
+        item['position'] = position
+    workflow = {'name': 'Javo reviewed workflow', 'nodes': nodes, 'connections': connections,
         'active': False, 'settings': {'executionOrder': 'v1', 'timezone': 'Asia/Kolkata'}}
     target = ROOT/'integrations/n8n-reviewed-drafting.json'
     target.write_text(json.dumps(workflow, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')

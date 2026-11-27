@@ -3,6 +3,7 @@ import json
 import sqlite3
 from uuid import uuid4
 
+import httpx
 import pytest
 
 
@@ -30,6 +31,36 @@ def proposal(client, token, saved, key='first'):
     return call(client, token, 'tools/call', {'name': 'javo_propose_workflow', 'arguments': {
         'request_key': key, 'title': 'Reviewed local request', 'workflow_id': saved['id'],
         'expected_revision': saved['revision'], 'fingerprint': saved['fingerprint'], 'trigger_data': {'brief': 'Synthetic brief'}}})
+
+
+@pytest.mark.parametrize('status, body, reachable', [
+    (200, b'{"status":"ok"}', True),
+    (200, b'x'*2049, False),
+    (302, b'{"status":"ok"}', False),
+])
+def test_n8n_editor_check_requires_owner_and_uses_only_loopback(owner_runtime, monkeypatch, status, body, reachable):
+    create, _ = owner_runtime
+    with create() as client:
+        scoped_token = grant(client, ['read_status'])['token']
+        real_client = httpx.AsyncClient
+        attempts = []
+
+        def reply(request):
+            attempts.append(str(request.url))
+            assert request.method == 'GET'
+            assert 'authorization' not in request.headers
+            return httpx.Response(status, stream=httpx.ByteStream(body), headers={'Location': 'https://untrusted.invalid/'})
+
+        def test_client(**kwargs):
+            assert not kwargs['trust_env'] and not kwargs['follow_redirects']
+            return real_client(transport=httpx.MockTransport(reply), **kwargs)
+
+        monkeypatch.setattr(httpx, 'AsyncClient', test_client)
+        url = '/api/integrations/n8n-status'
+        assert client.get(url, headers={'Authorization': 'Bearer '+scoped_token}).status_code == 401
+        assert attempts == []
+        assert client.get(url).json() == {'reachable': reachable}
+        assert attempts == ['http://127.0.0.1:5678/healthz']
 
 
 def test_scoped_bridge_no_owner_privilege_or_secret_replay(owner_runtime):

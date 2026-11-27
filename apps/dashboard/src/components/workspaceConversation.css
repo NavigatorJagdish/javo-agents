@@ -1,8 +1,8 @@
 .javo-chat {
-  --workspace-muted: #635f57;
-  --workspace-border: #d9d5cc;
+  --workspace-muted: #56625b;
+  --workspace-border: #dce2dd;
   --workspace-panel: #fff;
-  --workspace-ink: #171719;
+  --workspace-ink: #222824;
   width: min(100%, 880px);
   margin-inline: auto;
   display: grid;
@@ -10,10 +10,10 @@
   padding: clamp(8px, 2.5vw, 28px) 0;
 }
 .dark .javo-chat {
-  --workspace-muted: #a7a198;
-  --workspace-border: #363330;
-  --workspace-panel: #19191b;
-  --workspace-ink: #f4f1ea;
+  --workspace-muted: #a8b4ac;
+  --workspace-border: #37413b;
+  --workspace-panel: #1b221e;
+  --workspace-ink: #f2f4f1;
 }
 .javo-chat-top, .javo-chat-top-actions, .javo-chat-footer {
   display: flex;
@@ -37,9 +37,9 @@
 .javo-chat button:hover:not(:disabled) { border-color: #a38956; }
 .javo-chat button:disabled { opacity: .55; }
 .javo-chat button[aria-pressed="true"] { background: #c8b184; color: #18140f; }
-.javo-chat-welcome { padding: clamp(28px, 8vh, 96px) 0 22px; text-align: center; }
-.javo-chat-welcome h2 { font-size: clamp(30px, 6vw, 62px); line-height: 1.07; letter-spacing: -.06em; font-weight: 650; }
-.javo-chat-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 22px; }
+.javo-chat-welcome { padding: clamp(28px, 7vh, 72px) 0 12px; }
+.javo-chat-welcome h2 { font-size: clamp(28px, 5vw, 48px); line-height: 1.12; letter-spacing: -.045em; font-weight: 620; }
+.javo-chat-prompts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .javo-chat-messages { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; max-height: 55vh; overflow: auto; padding: 8px 6px; }
 .javo-chat-turn { min-width: 0; max-width: 94%; border-radius: 18px; padding: 14px 16px; background: color-mix(in srgb, currentColor 4%, transparent); }
 .javo-chat-turn.user { align-self: flex-end; background: color-mix(in srgb, #c8b184 16%, transparent); }

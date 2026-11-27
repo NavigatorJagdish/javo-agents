@@ -14,8 +14,6 @@ import {
   BarChart3,
   CheckSquare,
   Mic,
-  Github,
-  Sparkles,
   Shield,
   Settings,
   Sun,
@@ -29,14 +27,13 @@ import {
 import {
   Sidebar,
   type SidebarNavItem,
-  Badge,
   Button,
   ToastContainer,
   Modal,
 } from '@javo/design-system';
 import { apiRequest } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
-import { useEmergencyStopMutation, useHealthQuery, useSystemQuery } from '../api/hooks';
+import { useEmergencyStopMutation, useHealthQuery } from '../api/hooks';
 
 export const MainLayout: React.FC = () => {
   const location = useLocation();
@@ -60,7 +57,6 @@ export const MainLayout: React.FC = () => {
 
   const healthQuery = useHealthQuery();
   const health = healthQuery.data;
-  const system = useSystemQuery();
   const runtimeOnline = healthQuery.isSuccess && health?.status === 'healthy';
   const control = useQuery({ queryKey: ['runtime-control'], queryFn: () => apiRequest<{ paused: boolean; emergency_stopped: boolean }>('/api/security/autopilot-status'), refetchInterval: 5000, retry: false });
   const emergencyStopped = control.data?.emergency_stopped ?? false;
@@ -78,23 +74,21 @@ export const MainLayout: React.FC = () => {
   }, [theme]);
 
   const navItems: SidebarNavItem[] = [
-    { id: 'dashboard', label: 'Dashboard', path: '/', icon: <LayoutDashboard className="h-4 w-4" /> },
-    { id: 'ai-team', label: 'AI Team', path: '/ai-team', icon: <Bot className="h-4 w-4" /> },
-    { id: 'goals', label: 'Goals', path: '/goals', icon: <Target className="h-4 w-4" /> },
-    { id: 'content', label: 'Content', path: '/content', icon: <FolderKanban className="h-4 w-4" /> },
-    { id: 'workflows', label: 'Workflows', path: '/workflows', icon: <GitBranch className="h-4 w-4" /> },
-    { id: 'automation', label: 'Automation', path: '/automation', icon: <Zap className="h-4 w-4" /> },
-    { id: 'accounts', label: 'Accounts', path: '/accounts', icon: <Users className="h-4 w-4" /> },
-    { id: 'integrations', label: 'Integrations', path: '/integrations', icon: <Blocks className="h-4 w-4" /> },
-    { id: 'analytics', label: 'Analytics', path: '/analytics', icon: <BarChart3 className="h-4 w-4" /> },
-    { id: 'approvals', label: 'Approvals', path: '/approvals', icon: <CheckSquare className="h-4 w-4" /> },
-    {id:'telegram',label:'Telegram',path:'/telegram',icon:<Bot className="h-4 w-4"/>},
-    { id: 'voice', label: 'Voice Studio', path: '/voice-studio', icon: <Mic className="h-4 w-4" /> },
-    { id: 'studio', label: 'Creation Studio', path: '/studio', icon: <Wand2 className="h-4 w-4" /> },
-    { id: 'github', label: 'GitHub', path: '/github', icon: <Github className="h-4 w-4" /> },
-    { id: 'skills', label: 'Skills', path: '/skills', icon: <Sparkles className="h-4 w-4" /> },
-    { id: 'security', label: 'Security', path: '/security', icon: <Shield className="h-4 w-4" /> },
-    { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings className="h-4 w-4" /> },
+    { id: 'dashboard', label: 'Dashboard', path: '/', section: 'core', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { id: 'ai-team', label: 'AI Team', path: '/ai-team', section: 'core', icon: <Bot className="h-4 w-4" /> },
+    { id: 'content', label: 'Content', path: '/content', section: 'core', icon: <FolderKanban className="h-4 w-4" /> },
+    { id: 'voice', label: 'Voice Studio', path: '/voice-studio', section: 'core', icon: <Mic className="h-4 w-4" /> },
+    { id: 'studio', label: 'Creation Studio', path: '/studio', section: 'core', icon: <Wand2 className="h-4 w-4" /> },
+    { id: 'workflows', label: 'Workflows', path: '/workflows', section: 'operations', icon: <GitBranch className="h-4 w-4" /> },
+    { id: 'automation', label: 'Automation', path: '/automation', section: 'operations', icon: <Zap className="h-4 w-4" /> },
+    { id: 'approvals', label: 'Approvals', path: '/approvals', section: 'operations', icon: <CheckSquare className="h-4 w-4" /> },
+    { id: 'goals', label: 'Goals', path: '/goals', section: 'operations', icon: <Target className="h-4 w-4" /> },
+    { id: 'analytics', label: 'Analytics', path: '/analytics', section: 'operations', icon: <BarChart3 className="h-4 w-4" /> },
+    { id: 'accounts', label: 'Accounts', path: '/accounts', section: 'system', icon: <Users className="h-4 w-4" /> },
+    { id: 'telegram', label: 'Telegram', path: '/telegram', section: 'system', icon: <Bot className="h-4 w-4" /> },
+    { id: 'integrations', label: 'Integrations', path: '/integrations', section: 'system', icon: <Blocks className="h-4 w-4" /> },
+    { id: 'security', label: 'Security', path: '/security', section: 'system', icon: <Shield className="h-4 w-4" /> },
+    { id: 'settings', label: 'Settings', path: '/settings', section: 'system', icon: <Settings className="h-4 w-4" /> },
   ];
 
   const handleConfirmEmergencyStop = async () => {
@@ -140,7 +134,7 @@ export const MainLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex bg-[#F7F5EF] dark:bg-[#09090A] text-slate-900 dark:text-[#F4F1EA] transition-colors">
+    <div className="min-h-screen flex bg-[#f7f7f4] dark:bg-[#141715] text-[#222824] dark:text-[#f2f4f1]">
       <Sidebar
         items={navItems}
         activePath={location.pathname}
@@ -151,22 +145,15 @@ export const MainLayout: React.FC = () => {
         onCloseMobile={() => setMobileOpen(false)}
         footer={
           !sidebarCollapsed ? (
-            <div className="space-y-2">
-              <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-[#19191B] border border-slate-200 dark:border-white/10">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-700 dark:text-slate-300">Local Runtime</span>
-                  <Badge status={emergencyStopped || !runtimeOnline ? 'error' : 'active'} size="sm" pulse={runtimeOnline && !emergencyStopped}>
-                    {emergencyStopped ? 'Halted' : runtimeOnline ? 'Online' : 'Unavailable'}
-                  </Badge>
-                </div>
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  {system.data ? `CPU ${system.data.cpu_percent}% • RAM ${system.data.ram_percent}%` : 'System metrics unavailable'}
-                </p>
-              </div>
+            <div className="space-y-2 px-1">
+              <p className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <span className={`h-2 w-2 rounded-full ${runtimeOnline && !emergencyStopped ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-amber-600'}`} aria-hidden="true" />
+                {emergencyStopped ? 'Runtime stopped' : runtimeOnline ? 'Runtime online' : 'Runtime unavailable'}
+              </p>
               <button
                 type="button"
                 onClick={() => navigate('/setup/welcome')}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[#816934] dark:text-[#C8B184] bg-[#C8B184]/10 hover:bg-[#C8B184]/20 border border-[#C8B184]/25 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:underline underline-offset-4"
               >
                 <Wand2 className="h-3.5 w-3.5" />
                 Launch Setup Wizard
@@ -189,7 +176,7 @@ export const MainLayout: React.FC = () => {
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-3 bg-white/85 dark:bg-[#09090A]/85 backdrop-blur-xl border-b border-slate-200 dark:border-white/10">
+        <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-3 bg-[#f7f7f4] dark:bg-[#141715] border-b border-[#dce2dd] dark:border-white/10">
           <div className="flex items-center gap-3 flex-1 min-w-0">
             <button
               type="button"

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Card, Badge, Button, Modal } from '@javo/design-system';
+import { Button, Modal } from '@javo/design-system';
 import { Link } from 'react-router-dom';
 import { StudioDraftActions } from '../components/StudioDraftActions';
 import { apiClient, apiRequest, ApiError, type GoalDto } from '../api/client';
@@ -148,10 +148,10 @@ export const AITeam: React.FC = () => {
           onChange={(e) => setSearch(e.target.value)}
         />
       </label>
-      <label className="flex items-center gap-2 text-sm">
+      {agents.data?.some(agent => !agent.supported_actions.length) && <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)}/>
         Show archived and unavailable roles
-      </label>
+      </label>}
       {agents.isPending && (
         <p role="status">Loading saved agent definitions…</p>
       )}
@@ -161,66 +161,34 @@ export const AITeam: React.FC = () => {
           <Button onClick={() => void agents.refetch()}>Retry agents</Button>
         </p>
       )}
-      {toggle.isError && (
-        <p role="alert">
-          Agent enable/disable was not confirmed by the runtime.
-        </p>
-      )}
-      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <ul className="divide-y divide-[#dce2dd] border-y border-[#dce2dd] dark:divide-white/10 dark:border-white/10">
         {filtered.map((agent) => (
-          <Card key={agent.agent_key}>
-            <div className="flex items-start justify-between gap-3">
+          <li key={agent.agent_key} className="flex items-center justify-between flex-wrap gap-3 py-3">
+            <div className="min-w-0">
               <h2 className="font-semibold">{agent.name}</h2>
-              <Badge
-                status={
-                  !agent.is_enabled
-                    ? 'inactive'
-                    : agent.status === 'running'
-                      ? 'active'
-                      : 'info'
-                }
-              >
-                {!agent.supported_actions.length ? 'unavailable' : agent.is_enabled ? agent.status : 'disabled'}
-              </Badge>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {agent.draft_label ?? (agent.supported_actions.length ? 'Saved summary' : 'Unavailable')}
+                {!agent.is_enabled ? ' · Disabled' : agent.status === 'running' ? ' · Running' : ''}
+              </p>
             </div>
-            <p className="text-sm mt-3">{agent.draft_label ? `${agent.draft_label} using your supplied brief.` : agent.description}</p>
-            <p className="text-xs mt-2 text-slate-500">
-              Version {agent.version}
-            </p>
-            <p className="text-sm mt-3">
-              {agent.draft_label ?? (agent.supported_actions.length
-                ? `Available: ${agent.supported_actions.join(', ').replaceAll('_', ' ')}`
-                : 'Execution is unavailable for this role.')}
-            </p>
-            <div className="flex flex-wrap gap-2 mt-4">
               <Button
-                variant="secondary"
+                size="sm"
+                variant="ghost"
+                aria-label={`Inspect ${agent.name}`}
                 onClick={() => {
                   setSelectedKey(agent.agent_key);
                   setGoalId('');
                   setBrief('');
                   run.reset();
                   cancel.reset();
+                  toggle.reset();
                 }}
               >
-                Inspect {agent.name}
+                Inspect
               </Button>
-              <Button
-                variant="ghost"
-                disabled={toggle.isPending || !agent.supported_actions.length}
-                onClick={() =>
-                  toggle.mutate({
-                    id: agent.agent_key,
-                    enabled: !agent.is_enabled,
-                  })
-                }
-              >
-                {agent.is_enabled ? 'Disable' : 'Enable'} {agent.name}
-              </Button>
-            </div>
-          </Card>
+          </li>
         ))}
-      </div>
+      </ul>
       {agents.isSuccess && !filtered.length && (
         <p>No modules match this filter.</p>
       )}
@@ -229,11 +197,16 @@ export const AITeam: React.FC = () => {
         onClose={() => setSelectedKey('')}
         title={selected?.name}
         size="lg"
-        description="Saved definitions and actual execution history."
       >
         {selected && (
           <div className="space-y-4">
-            <p>{selected.draft_label ? `${selected.draft_label} using your supplied brief.` : selected.description}</p>
+            {!!selected.supported_actions.length && <div className="flex items-center justify-between gap-3">
+              <p>{selected.draft_label ?? 'Saved summary'}</p>
+              <Button size="sm" variant="secondary" disabled={toggle.isPending} onClick={() => toggle.mutate({
+                id: selected.agent_key, enabled: !selected.is_enabled,
+              })}>{selected.is_enabled ? 'Disable' : 'Enable'} {selected.name}</Button>
+            </div>}
+            {toggle.isError && <p role="alert">Could not change this agent. Check the runtime and try again.</p>}
             {!selected.supported_actions.length ? (
               <p>
                 This module is still under development. No runnable operation or

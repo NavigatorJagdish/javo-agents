@@ -94,7 +94,7 @@ const dist = path.resolve(__dirname, '../apps/dashboard/dist');
     assert.equal(timerMode, 'live');
     await page.evaluate(() => { location.hash = '/settings'; });
     await page.getByRole('heading', { name: 'System Settings', exact: true }).waitFor();
-    await page.getByText('Daily budget: $0.00', { exact: true }).waitFor();
+    assert.equal(await page.getByLabel('daily API budget', {exact:true}).inputValue(), '0');
     await page.getByRole('button', { name: 'Create encrypted database snapshot', exact: true }).click();
     await page.getByText('Persistent backup key is required (fixture)', { exact: true }).waitFor();
     assert.equal(await page.getByText('Snapshot saved', { exact: true }).count(), 0);

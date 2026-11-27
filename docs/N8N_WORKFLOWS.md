@@ -5,17 +5,18 @@ external service; it is not a Javo dependency or bundled MIT component.
 The bridge submits a proposal against an exact saved Javo revision. Check the
 test evidence for the version you intend to run.
 
-1. Save a supported manual local workflow in Javo. Available templates are caption,
-   Hindi voice script, ideas from supplied source-labelled trends, and posting time with owner review.
+1. Save a supported manual local workflow in Javo. Open **More workflow templates**
+   for Hindi voice scripts, supplied trends, posting-time review and social connection checks.
 2. In Integrations, create an `n8n` grant with `read_status`, `read_workflows`,
    `propose_workflow` and `read_own_results`. Use a short expiry.
 3. In your separate n8n instance, import
    `integrations/n8n-reviewed-drafting.json`, retaining its inactive state.
-4. Create an HTTP Header Auth credential named as you choose. Header name is
-   `Authorization`; value is `Bearer ` followed by the new client token. Select
-   that credential on all five HTTP Request nodes. Never paste the owner token
+4. Create an HTTP Header Auth credential named as you choose. Set the header name
+   to `Authorization` and the value to `Bearer ` followed by the new client token.
+   Select that credential on all four HTTP Request nodes. Never paste the owner token
    or a credential into a Code node, expression, export or workflow JSON.
-5. Set the saved workflow UUID, loopback Javo URL and verified brief in Set brief.
+5. Select a saved workflow in Javo before downloading to fill its UUID and the
+   active loopback address. Open the **Set brief** fields in n8n and edit the brief.
    For **Posting time with owner review**, also enter the asset and account IDs
    copied from **Content → Use these selections in a workflow**, and set the
    preferred hour in IST (default 18). For **Social connection check**, set the saved account ID alone. The run verifies the current official API grant before its review step.
@@ -26,15 +27,15 @@ test evidence for the version you intend to run.
 7. Inspect the actual run and returned result. A timeout retains the existing
    proposal/run receipt; inspect it instead of creating an automatic replacement.
 
-The17 nodes include manual/disabled schedule starts, brief input, validation,
+The 17 nodes include manual and disabled schedule starts, editable brief fields, validation,
 saved revision selection, proposal submission, durable reference, wait/status
 polling, completed/eligible branches, actual result fetch, verified report,
-stop-without-replay and sanitized failure output. Polling is capped at30×10seconds
+stop-without-replay and sanitized failure output. Polling is capped at 30 waits of 10 seconds
 plus request time. It uses the per-execution zero-based `$runIndex`, described in
 the [official metadata reference](https://github.com/n8n-io/n8n-docs/blob/main/docs/build/code-in-n8n/use-built-in-shortcuts/n8n-metadata.md).
 Wait behavior follows the [official Wait node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.wait/).
 The scheduled trigger stays disabled pending separate operator review. Reads are
-limited to the first20 saved workflow summaries; choose a listed workflow.
+limited to the first 20 saved workflow summaries. Choose a listed workflow.
 
 The smaller `integrations/n8n-read-status.json` performs a manual read only.
 Regenerate and check the reviewed template from the repository root:
@@ -56,19 +57,25 @@ template's control nodes do not make those native Javo nodes executable.
 ## Independent engine acceptance
 
 The optional External n8n reviewed workflow acceptance CI job installs pinned
-n8n2.48.7 outside the checkout, suppresses all upstream lifecycle scripts and
-loads only seven core node types. It uses the official SQLite release binding,
+n8n 2.49.7 outside the checkout, suppresses upstream lifecycle scripts and
+loads the eight core node types used by the templates. It uses the official SQLite release binding,
 records whether a vendor digest was available, retains dependency-audit reports
 and refuses to proceed with critical findings. Remaining findings are not waived
 by an engine pass. This independently licensed runtime is never an app payload.
+
+For an existing matching npm install, run
+`python scripts/prepare-n8n-acceptance.py --prefix <external-directory> --verify-installed`
+to check dependencies and prepare the native SQLite binding. A cached official
+release archive can be supplied with `--sqlite-archive`. The same size and
+SHA-256 checks apply.
 
 `scripts/verify-n8n-engine.py` imports the original template with a disposable
 scoped client credential and isolated Javo profile. It exercises actual approval,
 bounded status polling, result verification and rejection without dispatch. It
 uses no owner credentials, live social/email action, cloud model or paid service.
-A green engine check proves those paths on that runner; it does not certify
-every n8n node, production security or readiness on an8GB laptop. Run one heavy
-external tool at a time; the laptop's interrupted install remains unverified.
+A green engine check covers the reviewed paths on the tested machine. Run one
+heavy external tool at a time on an 8 GB laptop. Keep the editor on localhost
+and reserve workflow editing for trusted users.
 
 Actual engine acceptance at5aac1c9/run44767817891 passed both paths. It caught
 an expression-delimiter collision in the HTTP JSON bodies that generic JavaScript

@@ -59,7 +59,9 @@ def main():
     if external.is_relative_to(ROOT):
         raise ValueError('n8n must remain an external installation')
     package=external/'node_modules/n8n'
-    if json.loads((package/'package.json').read_text(encoding='utf-8'))['version']!='2.48.7':
+    manifest=json.loads((ROOT/'integrations/n8n-acceptance-package.json').read_bytes())
+    expected_version=manifest['dependencies']['n8n']
+    if json.loads((package/'package.json').read_text(encoding='utf-8'))['version']!=expected_version:
         raise ValueError('Review a changed external n8n version before this acceptance check')
     if 'Sustainable Use License' not in (package/'LICENSE.md').read_text(encoding='utf-8'):
         raise ValueError('Review changed n8n license before execution')
@@ -71,13 +73,14 @@ def main():
         env['PATH']=str(args.node.resolve().parent)+os.pathsep+env.get('PATH','')
         env.update({'N8N_USER_FOLDER':str(data),'N8N_ENCRYPTION_KEY':key,'N8N_LISTEN_ADDRESS':'127.0.0.1',
             'N8N_HOST':'127.0.0.1','N8N_PORT':free_port(),'N8N_RUNNERS_BROKER_PORT':free_port(),
-            'N8N_RUNNERS_MODE':'internal','N8N_RUNNERS_MAX_CONCURRENCY':'1','N8N_PYTHON_ENABLED':'false',
+            'N8N_RUNNERS_MODE':'internal','N8N_RUNNERS_MAX_CONCURRENCY':'1',
             'N8N_DIAGNOSTICS_ENABLED':'false','N8N_VERSION_NOTIFICATIONS_ENABLED':'false','N8N_TEMPLATES_ENABLED':'false',
             'N8N_COMMUNITY_PACKAGES_ENABLED':'false','N8N_PUBLIC_API_DISABLED':'true','N8N_BLOCK_ENV_ACCESS_IN_NODE':'true',
+            'N8N_SSRF_PROTECTION_ENABLED':'true','N8N_SSRF_ALLOWED_IP_RANGES':'127.0.0.1/32',
             'N8N_LICENSE_AUTO_RENEW_ENABLED':'false','N8N_LICENSE_SERVER_URL':'http://127.0.0.1:1',
             # The execute command writes even --rawOutput through logger.info.
             'N8N_LOG_LEVEL':'info','EXECUTIONS_TIMEOUT':'120',
-            'NODES_INCLUDE':json.dumps(['n8n-nodes-base.'+name for name in ['manualTrigger','scheduleTrigger','code','httpRequest','wait','if','stopAndError']])})
+            'NODES_INCLUDE':json.dumps(['n8n-nodes-base.'+name for name in ['manualTrigger','scheduleTrigger','set','code','httpRequest','wait','if','stopAndError']])})
         grant=request('/api/integrations/grants',{'client':'n8n','label':'Disposable actual n8n acceptance',
             'scopes':['read_status','read_workflows','propose_workflow','read_own_results'],'lifetime_hours':1})
         last=''
@@ -92,7 +95,7 @@ def main():
             return result.stdout
         try:
             version=run_cli('--version').strip()
-            assert version.endswith('2.48.7'), 'Unexpected n8n engine version'
+            assert version.splitlines()[-1]==expected_version, 'Unexpected n8n engine version'
             first,end=str(uuid4()),str(uuid4())
             saved=request('/api/workflows/',{'name':'Actual n8n synthetic review acceptance','nodes':[
                 {'id':first,'node_type':'trigger','label':'Start','is_entry_point':True},
@@ -111,7 +114,10 @@ def main():
             brief='Synthetic known facts for actual n8n protocol acceptance.'
             for node in workflow['nodes']:
                 if node['name']=='Set brief':
-                    node['parameters']['jsCode']='return [{json:'+json.dumps({'base_url':base,'workflow_id':saved['id'],'brief':brief,'max_polls':30})+'}];'
+                    values = {'base_url': base, 'workflow_id': saved['id'], 'brief': brief}
+                    for field in node['parameters']['assignments']['assignments']:
+                        if field['name'] in values:
+                            field['value'] = values[field['name']]
                 if node['type']=='n8n-nodes-base.httpRequest':
                     node['credentials']={'httpHeaderAuth':{'id':credential,'name':'Disposable Javo scope'}}
             workflow_file=data/'inactive-workflow.json'
@@ -163,8 +169,8 @@ def main():
                     assert 'Stop without replay' in run_data and 'Report verified local result' not in run_data
                     print('REAL_N8N_REJECTION_STOPS_WITHOUT_DISPATCH_OK',flush=True)
             assert len(request('/api/workflows/'+saved['id']+'/executions'))==1
-            print(json.dumps({'external_n8n':'2.48.7','template_nodes':len(workflow['nodes']),
-                'loaded_node_types':7,'owner_profile_used':False,'cloud_model_used':False,'live_action':False}),flush=True)
+            print(json.dumps({'external_n8n':expected_version,'template_nodes':len(workflow['nodes']),
+                'loaded_node_types':8,'owner_profile_used':False,'cloud_model_used':False,'live_action':False}),flush=True)
         except BaseException:
             print(last[-7000:],file=sys.stderr)
             raise

@@ -18,7 +18,6 @@ const assert = require('node:assert/strict');
     await page.getByRole('button', { name: 'Workflows', exact: true }).click();
     await page.getByRole('heading', { name: 'Workflows', exact: true }).waitFor();
     await page.getByText(/Start with a template/).waitFor();
-    await page.getByRole('button', { name: 'Use posting time and review', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Use caption draft template', exact: true }).click();
     if(process.env.JAVO_RUNTIME_EXE||process.env.JAVO_TEST_LEGACY_WORKFLOW){
       await page.locator('.react-flow__node').getByText('Draft caption',{exact:true}).click();
@@ -100,6 +99,7 @@ const assert = require('node:assert/strict');
     if (process.env.JAVO_WORKFLOWS_SCREENSHOT) await page.screenshot({ path: process.env.JAVO_WORKFLOWS_SCREENSHOT, fullPage: true });
     // Native branching and an actual durable mid-run owner checkpoint.
     await page.setViewportSize({width:1400,height:1000});
+    await page.getByText('More workflow templates',{exact:true}).click();
     await page.getByRole('button',{name:'Use conditional review template',exact:true}).click();
     if(process.env.JAVO_RUNTIME_EXE||process.env.JAVO_TEST_LEGACY_WORKFLOW){
       await page.locator('.react-flow__node').getByText('Draft caption',{exact:true}).click();

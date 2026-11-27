@@ -231,7 +231,6 @@ export function WorkspaceConversation() {
     <section className="javo-chat" aria-label="Javo creative workspace">
       <div className="javo-chat-top">
         <div>
-          <p className="workspace-eyebrow">Your creative workspace</p>
           <h1>Javo</h1>
         </div>
         <div className="javo-chat-top-actions">

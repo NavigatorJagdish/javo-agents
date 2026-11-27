@@ -29,7 +29,10 @@ for (const node of flow.nodes) {
     new Function('$', '$json', '$execution', 'return '+node.parameters.jsonBody.slice(3,-2));
   }
 }
-const brief = {...run('Set brief', {}), workflow_id: '12345678-1234-1234-1234-123456789abc'};
+const setup = byName.get('Set brief');
+assert.equal(setup.type, 'n8n-nodes-base.set');
+const fields = Object.fromEntries(setup.parameters.assignments.assignments.map(field => [field.name, field.value]));
+const brief = {...fields, workflow_id: '12345678-1234-1234-1234-123456789abc'};
 assert.deepEqual(run('Validate input', brief).trigger_data, {brief: brief.brief});
 const ids = {asset_id:'12345678-1234-1234-1234-123456789abc', account_id:'12345678-1234-1234-1234-123456789def', preferred_hour:19};
 assert.throws(() => run('Validate input', {...brief, asset_id:ids.asset_id}));

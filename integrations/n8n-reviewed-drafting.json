@@ -1,5 +1,5 @@
 {
-  "name": "Javo reviewed local drafting — complete manual bridge",
+  "name": "Javo reviewed workflow",
   "nodes": [
     {
       "id": "javo-1",
@@ -7,8 +7,8 @@
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
-        240,
-        260
+        0,
+        0
       ],
       "parameters": {}
     },
@@ -18,8 +18,8 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        500,
-        260
+        0,
+        160
       ],
       "parameters": {
         "rule": {
@@ -36,15 +36,60 @@
     {
       "id": "javo-3",
       "name": "Set brief",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
       "position": [
-        760,
-        260
+        240,
+        0
       ],
       "parameters": {
-        "jsCode": "return [{json:{base_url:'http://127.0.0.1:8000',workflow_id:'REPLACE_WITH_SAVED_JAVO_WORKFLOW_ID',brief:'Write a short original caption from these verified facts.',asset_id:'',account_id:'',preferred_hour:18,max_polls:30}}];",
-        "mode": "runOnceForAllItems"
+        "assignments": {
+          "assignments": [
+            {
+              "id": "base_url",
+              "name": "base_url",
+              "value": "http://127.0.0.1:8000",
+              "type": "string"
+            },
+            {
+              "id": "workflow_id",
+              "name": "workflow_id",
+              "value": "REPLACE_WITH_SAVED_JAVO_WORKFLOW_ID",
+              "type": "string"
+            },
+            {
+              "id": "brief",
+              "name": "brief",
+              "value": "Write a short original caption from these verified facts.",
+              "type": "string"
+            },
+            {
+              "id": "asset_id",
+              "name": "asset_id",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "account_id",
+              "name": "account_id",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "preferred_hour",
+              "name": "preferred_hour",
+              "value": 18,
+              "type": "number"
+            },
+            {
+              "id": "max_polls",
+              "name": "max_polls",
+              "value": 30,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
       },
       "onError": "continueErrorOutput"
     },
@@ -54,8 +99,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1020,
-        260
+        480,
+        0
       ],
       "parameters": {
         "jsCode": "const v=$input.first().json;if(!/^http:\\/\\/(127\\.0\\.0\\.1|localhost)(:\\d+)?$/.test(v.base_url)||! /^[a-f0-9-]{36}$/.test(v.workflow_id)||typeof v.brief!=='string'||!v.brief.trim()||v.brief.length>2000)throw new Error('Set a local endpoint, saved workflow UUID and bounded brief.');const id=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;const trigger_data={brief:v.brief};const asset=v.asset_id??'',account=v.account_id??'';if(asset!==''||account!==''){if(typeof account!=='string'||!id.test(account))throw new Error('Set the exact saved social account ID.');trigger_data.account_id=account;}if(asset!==''){const hour=v.preferred_hour??18;if(typeof asset!=='string'||!id.test(asset)||!Number.isInteger(hour)||hour<0||hour>23)throw new Error('Set the exact asset ID and an IST hour from 0 to 23.');Object.assign(trigger_data,{asset_id:asset,preferred_hour:hour});}return [{json:{base_url:v.base_url,workflow_id:v.workflow_id,trigger_data,max_polls:Math.max(1,Math.min(30,Number(v.max_polls)||30))}}];",
@@ -69,8 +114,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1280,
-        260
+        720,
+        0
       ],
       "parameters": {
         "method": "POST",
@@ -92,8 +137,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        240,
-        480
+        960,
+        0
       ],
       "parameters": {
         "jsCode": "const r=$input.first().json;if(r.error||r.result?.isError)throw new Error('Workflow read refused');const rows=JSON.parse(r.result.content[0].text);const id=$('Validate input').first().json.workflow_id;const v=rows.find(x=>x.id===id&&x.execution_available);if(!v)throw new Error('Choose an executable workflow from the first20 saved entries.');return [{json:v}];",
@@ -107,8 +152,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        500,
-        480
+        1200,
+        0
       ],
       "parameters": {
         "method": "POST",
@@ -130,8 +175,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        760,
-        480
+        1440,
+        0
       ],
       "parameters": {
         "jsCode": "const r=$input.first().json;if(r.error||r.result?.isError)throw new Error('Proposal refused');const p=JSON.parse(r.result.content[0].text);if(!p.id||p.actions_executed!==false)throw new Error('Missing truthful proposal receipt');return [{json:{proposal_id:p.id,attempts:0}}];",
@@ -145,8 +190,8 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1020,
-        480
+        1440,
+        260
       ],
       "parameters": {
         "resume": "timeInterval",
@@ -161,8 +206,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1280,
-        480
+        1680,
+        260
       ],
       "parameters": {
         "method": "POST",
@@ -184,8 +229,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        240,
-        700
+        1920,
+        260
       ],
       "parameters": {
         "jsCode": "const r=$input.first().json;if(r.error||r.result?.isError)throw new Error('Status read refused');const p=JSON.parse(r.result.content[0].text);const n=$runIndex+1;return [{json:{...p,attempts:n,done:p.execution_status==='completed',terminal:p.status==='rejected'||['failed','cancelled'].includes(p.execution_status),continue_wait:n<$('Validate input').first().json.max_polls}}];",
@@ -199,8 +244,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        500,
-        700
+        2160,
+        260
       ],
       "parameters": {
         "conditions": {
@@ -232,8 +277,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        760,
-        700
+        2400,
+        420
       ],
       "parameters": {
         "conditions": {
@@ -265,8 +310,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1020,
-        700
+        2400,
+        200
       ],
       "parameters": {
         "method": "POST",
@@ -288,8 +333,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1280,
-        700
+        2640,
+        200
       ],
       "parameters": {
         "jsCode": "const r=$input.first().json;if(r.error||r.result?.isError)throw new Error('Result read refused');const p=JSON.parse(r.result.content[0].text);if(p.execution?.status!=='completed'||p.execution?.execution_verified!==true)throw new Error('No completed verified receipt');return [{json:{proposal_id:p.id,execution_id:p.execution_id,status:'completed',outputs:p.execution.execution_log,actions_executed:false,source:'Actual reviewed Javo local workflow'}}];",
@@ -303,8 +348,8 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        240,
-        920
+        2640,
+        420
       ],
       "parameters": {
         "errorMessage": "Review rejected, execution failed or bounded wait expired. Inspect the existing Javo receipt; never resubmit automatically."
@@ -316,8 +361,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        500,
-        920
+        2640,
+        620
       ],
       "parameters": {
         "jsCode": "return [{json:{status:'failed_or_unconfirmed',message:'Inspect the existing Javo proposal/run receipt. No automatic approval, retry, publication or completed action is inferred.'}}];",

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { ProviderEditor, type ProviderInfo } from '../components/ProviderEditor';
 import {GeminiTestSetup} from '../components/GeminiTestSetup';
 import {CloudActivation} from '../components/CloudActivation';
@@ -52,9 +53,6 @@ export const Settings: React.FC = () => {
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
           System Settings
         </h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Configure appearance, local/cloud AI routing, encrypted backups, and runtime diagnostics.
-        </p>
       </div>
 
       {/* Theme */}
@@ -74,8 +72,7 @@ export const Settings: React.FC = () => {
           >
             <Moon className="h-5 w-5 text-[#C8B184]" />
             <div>
-              <p className="text-sm font-semibold">Midnight Navy (Default)</p>
-              <p className="text-xs text-slate-400">#09090A dark studio aesthetic</p>
+              <p className="text-sm font-semibold">Dark</p>
             </div>
           </button>
           <button
@@ -89,8 +86,7 @@ export const Settings: React.FC = () => {
           >
             <Sun className="h-5 w-5 text-amber-500" />
             <div>
-              <p className="text-sm font-semibold">Daylight Studio</p>
-              <p className="text-xs text-slate-500">High-contrast clean light mode</p>
+              <p className="text-sm font-semibold">Light</p>
             </div>
           </button>
         </div>
@@ -99,9 +95,6 @@ export const Settings: React.FC = () => {
       <Card variant="default">
         <h2 className="text-base font-semibold text-slate-900 dark:text-white mb-3">AI Providers & Configured Budgets</h2>
         {(settings.isError || providers.isError || storage.isError) && <p role="alert">Runtime settings unavailable. No example values are substituted.</p>}
-        <p>Daily budget: {budget(settings.data?.ai_daily_budget)}</p>
-        <p>Monthly budget: {budget(settings.data?.ai_monthly_budget)}</p>
-        <p>Choose the provider for Dashboard chat, AI Team drafts and workflow nodes set to Default provider.</p>
         {!storage.data?.available && <p role="status">Encrypted provider storage is unavailable or locked. Configure a persistent encryption key on this runtime or recover its Windows user profile.</p>}
         <p>Storage protection: {storage.data?.protection ?? 'Unavailable'}</p>
         <label className="block">Default AI provider
@@ -145,7 +138,7 @@ export const Settings: React.FC = () => {
           <div className="flex items-center gap-2 mb-2">
             <Database className="h-4 w-4 text-[#B69B66]" />
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Encrypted Backup & Restore
+              Encrypted backup
             </h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
@@ -172,9 +165,11 @@ export const Settings: React.FC = () => {
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Runtime version: {settings.data?.app_version ?? 'Unavailable'}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Registered agent definitions; production coverage varies. • FastAPI Runtime (localhost:8000)
-          </p>
+          <div className="mt-3 flex flex-wrap gap-3 text-sm underline underline-offset-4">
+            <Link to="/skills">Core skills</Link>
+            <Link to="/github">Version and source</Link>
+            <Link to="/setup/welcome">Setup guide</Link>
+          </div>
         </Card>
       </div>
     </div>

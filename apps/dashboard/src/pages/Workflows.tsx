@@ -623,9 +623,7 @@ export const Workflows: React.FC = () => {
     <section className="space-y-5 min-w-0">
       <h1 className="text-3xl font-bold">Workflows</h1>
       <p className="text-sm">
-        Save and reopen real graphs with revision history. Manual runs support
-        manual paths using Trigger, AI Prompt, Delay, Condition, Approval and End. Generated text
-        never publishes or performs an action.
+        Build a workflow, save a revision and review its run.
       </p>
       <div className="flex flex-wrap gap-3 items-end">
         <div className="flex-1 min-w-48">
@@ -677,14 +675,19 @@ export const Workflows: React.FC = () => {
         >
           Use caption draft template
         </Button>
-        <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>template('hindi'))}>Use Hindi voice script template</Button>
-        <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>template('trends'))}>Use trend ideas template</Button>
-        <Button variant="secondary" disabled={busy} onClick={()=>guard(conditionalTemplate)}>Use conditional review template</Button>
-        <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>specialistTemplate())}>Use caption and quality review</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>specialistTemplate(true))}>Use image and video briefs</Button>
-        <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>scheduleTemplate())}>Use posting time and review</Button>
-        <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>scheduleTemplate(true))}>Use social connection check</Button>
       </div>
+      <details className="rounded-lg border border-[#dce2dd] p-3 dark:border-white/10">
+        <summary className="cursor-pointer font-medium">More workflow templates</summary>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>template('hindi'))}>Use Hindi voice script template</Button>
+          <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>template('trends'))}>Use trend ideas template</Button>
+          <Button variant="secondary" disabled={busy} onClick={()=>guard(conditionalTemplate)}>Use conditional review template</Button>
+          <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>specialistTemplate())}>Use caption and quality review</Button>
+          <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>scheduleTemplate())}>Use posting time and review</Button>
+          <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>scheduleTemplate(true))}>Use social connection check</Button>
+        </div>
+      </details>
       <details className="rounded-xl border p-3">
         <summary className="cursor-pointer font-medium">External n8n nodes and templates</summary>
         <div className="mt-3"><N8nWorkflowTemplates /></div>

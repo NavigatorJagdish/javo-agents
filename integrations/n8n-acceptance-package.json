@@ -1,7 +1,7 @@
 {
   "name": "javo-external-n8n-acceptance-only",
   "private": true,
-  "dependencies": {"n8n": "2.48.7"},
+  "dependencies": {"n8n": "2.49.7"},
   "overrides": {
     "fast-xml-parser@^4": "4.5.7",
     "fast-xml-parser@^5": "5.12.1",

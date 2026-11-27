@@ -1,10 +1,12 @@
 """Owner management and a separately authenticated, scoped MCP HTTP bridge."""
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select, text
 
@@ -27,6 +29,29 @@ async def catalog():
                        'max_local_workers': manager.profile.max_concurrent_agents,
                        'memory_headroom_mb': manager.profile.memory_headroom_mb},
             'message': 'Catalog and scoped bridge are available. A source pin or grant is not an installed/running upstream service.'}
+
+
+@router.get('/n8n-status')
+async def n8n_status():
+    """Check the fixed loopback editor without forwarding owner credentials."""
+    try:
+        async with asyncio.timeout(3), httpx.AsyncClient(
+            timeout=2, trust_env=False, follow_redirects=False
+        ) as client:
+            async with client.stream(
+                'GET', 'http://127.0.0.1:5678/healthz', headers={'Accept-Encoding': 'identity'}
+            ) as response:
+                if response.status_code != 200:
+                    return {'reachable': False}
+                body = bytearray()
+                async for chunk in response.aiter_raw():
+                    if len(body) + len(chunk) > 2048:
+                        return {'reachable': False}
+                    body.extend(chunk)
+        value = json.loads(body)
+    except (TimeoutError, httpx.HTTPError, ValueError):
+        return {'reachable': False}
+    return {'reachable': isinstance(value, dict) and value.get('status') == 'ok'}
 
 
 @router.get('/grants')
