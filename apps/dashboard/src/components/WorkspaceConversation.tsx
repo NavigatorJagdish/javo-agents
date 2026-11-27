@@ -9,6 +9,7 @@ import { Button } from '@javo/design-system';
 import { ProviderEditor, type ProviderInfo } from './ProviderEditor';
 import { CloudActivation } from './CloudActivation';
 import { GeminiTestSetup } from './GeminiTestSetup';
+import { errorText } from './SpeechStudio';
 import { ApiError, apiRequest, apiMediaRequest } from '../api/client';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -20,8 +21,12 @@ interface Reply {
 }
 
 type Provider = 'gemini' | 'openai';
+type GeminiBillingMode = 'free-test' | 'paid';
 export function WorkspaceConversation() {
   const [voiceMode, setVoiceMode] = useState(false);
+  const [voiceOutput, setVoiceOutput] = useState<'device' | 'gemini'>('device');
+  const [voiceTone, setVoiceTone] = useState('calm');
+  const [consentedVoiceMode, setConsentedVoiceMode] = useState<GeminiBillingMode | null>(null);
   const [showSetup, setShowSetup] = useState(false);
   const [setupMode, setSetupMode] = useState<'openai' | 'gemini' | 'gemini-free'>('gemini-free');
   const [captureActive, setCaptureActive] = useState(false);
@@ -44,6 +49,8 @@ export function WorkspaceConversation() {
     queryKey: ['gemini-test'], retry: false,
     queryFn: () => apiRequest<{enabled: boolean}>('/api/settings/gemini-test'),
   });
+  const geminiBillingMode = geminiTest.data ? (geminiTest.data.enabled ? 'free-test' : 'paid') : null;
+  const geminiVoiceConsent = geminiBillingMode !== null && geminiBillingMode === consentedVoiceMode;
   const configured = (name: string) => providers.data?.find(item => item.name === name && item.enabled && item.has_api_key);
   const preferred = defaults.data?.default_ai_provider === 'openai' ? 'openai' : 'gemini';
   const alternative = preferred === 'gemini' ? 'openai' : 'gemini';
@@ -70,14 +77,16 @@ export function WorkspaceConversation() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [audioUrl,setAudioUrl]=useState('');
+  const [audioSource, setAudioSource] = useState('');
   const audioRef=useRef('');
+  const voiceAbort = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const context = useRef<Turn[]>([]);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; abort.current?.abort(); window.speechSynthesis?.cancel(); if(audioRef.current)URL.revokeObjectURL(audioRef.current); };
+    return () => { mounted.current = false; abort.current?.abort(); voiceAbort.current?.abort(); window.speechSynthesis?.cancel(); if(audioRef.current)URL.revokeObjectURL(audioRef.current); };
   }, []);
 
   useEffect(() => {
@@ -85,8 +94,49 @@ export function WorkspaceConversation() {
   }, [history]);
 
   function stopAudio() {
+    voiceAbort.current?.abort();
     window.speechSynthesis?.cancel();
     document.getElementById('workspace-reply-audio')?.querySelector('audio')?.pause();
+  }
+
+  async function playConversationReply(text: string) {
+    stopAudio();
+    if (voiceOutput === 'device') {
+      try { speakReply(text, language); }
+      catch { setNotice('Reply available in text. Device speech playback is unavailable.'); }
+      return;
+    }
+    if (!geminiVoiceConsent || selectedProvider !== 'gemini' || !configured('gemini') || !geminiBillingMode) {
+      setNotice('Select Gemini for chat and confirm Gemini voice in Voice controls to hear the reply.');
+      return;
+    }
+    if (text.length > 800) {
+      setNotice('Gemini speech accepts up to 800 characters. Ask Javo for a shorter reply to hear it.');
+      return;
+    }
+    const controller = new AbortController();
+    voiceAbort.current = controller;
+    setNotice('Preparing Gemini voice…');
+    try {
+      const response = await apiMediaRequest('/api/voice/gemini-speech', {
+        method: 'POST', signal: controller.signal, headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          text, tone: voiceTone, cloud_consent: true,
+          billing_mode: geminiBillingMode,
+        }),
+      });
+      const audio = await response.blob();
+      if (!mounted.current || controller.signal.aborted) return;
+      if (audioRef.current) URL.revokeObjectURL(audioRef.current);
+      audioRef.current = URL.createObjectURL(audio);
+      setAudioSource('Gemini voice');
+      setAudioUrl(audioRef.current);
+      setNotice('Gemini voice ready. Press Play if your browser blocks automatic playback.');
+    } catch (error) {
+      if (mounted.current && !controller.signal.aborted) setNotice(errorText(error));
+    } finally {
+      if (voiceAbort.current === controller) voiceAbort.current = null;
+    }
   }
 
   function resetConversation() {
@@ -114,18 +164,24 @@ export function WorkspaceConversation() {
       const wantsRead=/^(?:read (?:it|that|the last reply)(?: aloud)?|speak (?:it|that|the last reply))[.!?]*$/i.test(clean);
       if(wantsWave||wantsRead){
         if(!last){setNotice('Send a message first, then ask to read or convert the reply.');return;}
-        if(wantsRead){speakReply(last.text,language);setNotice('Reading the last reply using your device voice.');return;}
+        if(wantsRead || voiceOutput === 'gemini'){
+          void playConversationReply(last.text);
+          if (voiceOutput === 'device') setNotice('Reading the last reply using your device voice.');
+          return;
+        }
         if(last.text.length>800){setNotice('This reply exceeds the 800-character audio limit. Shorten it or edit it in Voice Studio; nothing was truncated or generated.');return;}
         const response=await apiMediaRequest('/api/voice/tts',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({text:last.text,language})});
         const blob=await response.blob();
         if(!mounted.current||controller.signal.aborted)return;
         if(audioRef.current)URL.revokeObjectURL(audioRef.current);
-        audioRef.current=URL.createObjectURL(blob);setAudioUrl(audioRef.current);setNotice('Audio generated from the last reply. Play or download it below.');return;
+        audioRef.current=URL.createObjectURL(blob);setAudioSource('Local voice');setAudioUrl(audioRef.current);setNotice('Audio generated from the last reply. Play or download it below.');return;
       }
       // Context is session-only, bounded, and contains only completed text exchanges.
       const reply = await apiRequest<Reply>(controls ? '/api/chat/command' : '/api/chat/message', {
         method: 'POST', signal: controller.signal,
-        body: { transcript: clean, confirmed, provider:selectedProvider, language, ...(modelChoice && {model: modelChoice}),
+        body: { transcript: clean, confirmed, provider:selectedProvider, language,
+          ...(controls && voiceOutput === 'gemini' && geminiVoiceConsent && {spoken_reply: true}),
+          ...(modelChoice && {model: modelChoice}),
           history: context.current.slice(-4).map(turn => ({ role: turn.role, text: turn.text.slice(0, 2000) })) },
       });
       if (!mounted.current || controller.signal.aborted) return;
@@ -139,7 +195,9 @@ export function WorkspaceConversation() {
         context.current = [...context.current, { role: 'user', text: clean } as Turn, assistant].slice(-4);
       }
       if (reply.requires_confirmation) setPending(clean);
-      if(voiceMode&&!reply.requires_confirmation){try{speakReply(reply.response_text,language);}catch{setNotice("Reply received. Device speech playback is unavailable; use Voice Studio for export.");}}
+      if (voiceMode && !reply.requires_confirmation && (voiceOutput === 'device' || reply.intent === 'assistant_text')) {
+        void playConversationReply(reply.response_text);
+      }
     } catch (error) {
       if (!mounted.current) return;
       setInput(current=>current||clean);
@@ -193,6 +251,7 @@ export function WorkspaceConversation() {
         </div>
         {setupMode === 'gemini-free' ? <GeminiTestSetup onSaved={() => {
           resetConversation();
+          setConsentedVoiceMode(null);
           setProvider('gemini');
           setModelChoice('');
           setShowSetup(false);
@@ -204,6 +263,7 @@ export function WorkspaceConversation() {
               await providers.refetch();
               if (saved.enabled && saved.has_api_key) {
                 resetConversation();
+                setConsentedVoiceMode(null);
                 setProvider(saved.name);
                 setModelChoice('');
               }
@@ -227,15 +287,15 @@ export function WorkspaceConversation() {
         {history.map((turn, index) => <article key={index} className={'javo-chat-turn ' + turn.role}>
           <p className="javo-chat-speaker">{turn.role === 'user' ? 'You' : turn.source ?? 'Javo'}</p>
           <p className="whitespace-pre-wrap break-words">{turn.text}</p>
-          {turn.role === 'assistant' && <button type="button" className="javo-chat-read" onClick={() => {
-            try {stopAudio(); speakReply(turn.text, language);} catch {setNotice('Device speech is unavailable.');}
-          }}><Volume2 size={14}/> Read aloud</button>}
+          {turn.role === 'assistant' && <button type="button" className="javo-chat-read" disabled={busy || captureActive}
+            onClick={() => void playConversationReply(turn.text)}><Volume2 size={14}/> Read aloud</button>}
         </article>)}
         <div ref={transcriptEnd}/>
       </div>}
 
       {audioUrl && <div id="workspace-reply-audio" className="space-y-2">
-        <audio controls src={audioUrl} aria-label="Generated reply audio"/>
+        <p className="text-sm">{audioSource}</p>
+        <audio controls autoPlay={audioSource === 'Gemini voice'} src={audioUrl} aria-label="Generated reply audio"/>
         <a className="text-sm underline" href={audioUrl} download="javo-reply.wav">Download reply WAV</a>
       </div>}
 
@@ -260,7 +320,7 @@ export function WorkspaceConversation() {
           <label className="workspace-mode-select">
             <span className="sr-only">Companion provider</span>
             <select aria-label="Companion provider" value={selectedProvider} disabled={busy || captureActive}
-              onChange={event => {setProvider(event.target.value); setModelChoice(''); resetConversation();}}>
+              onChange={event => {setProvider(event.target.value); setModelChoice(''); setConsentedVoiceMode(null); resetConversation();}}>
               <option value="gemini">Gemini{geminiTest.data?.enabled ? ' · Free Tier test' : ''}</option>
               <option value="openai">OpenAI</option>
             </select>
@@ -285,6 +345,7 @@ export function WorkspaceConversation() {
               setVoiceMode(value => !value);
               setPending(null);
               stopAudio();
+              if (voiceMode) {setVoiceOutput('device'); setConsentedVoiceMode(null);}
             }}><Mic size={17}/> Voice</button>
             {busy ? <button className="workspace-submit" type="button" aria-label="Cancel" onClick={() => abort.current?.abort()}><Square size={16}/></button>
               : <button className="workspace-submit" type="submit" aria-label="Send" disabled={!input.trim() || captureActive}><ArrowUp size={20}/></button>}
@@ -293,7 +354,34 @@ export function WorkspaceConversation() {
       </form>
 
       {voiceMode && <div className="javo-chat-voice">
+        <label className="block text-sm">Spoken reply
+          <select className="ml-2 rounded border bg-white p-2 dark:bg-slate-900" value={voiceOutput}
+            disabled={busy || captureActive} onChange={event => {
+              stopAudio(); setVoiceOutput(event.target.value as 'device' | 'gemini'); setConsentedVoiceMode(null);
+            }}>
+            <option value="device">Device voice</option>
+            <option value="gemini">Gemini voice</option>
+          </select>
+        </label>
+        {voiceOutput === 'gemini' && <div className="space-y-2">
+          <label className="block text-sm">Gemini voice tone
+            <select className="ml-2 rounded border bg-white p-2 capitalize dark:bg-slate-900" value={voiceTone}
+              disabled={busy || captureActive} onChange={event => setVoiceTone(event.target.value)}>
+              {['calm', 'warm', 'curious', 'upbeat', 'playful', 'firm'].map(tone => <option key={tone}>{tone}</option>)}
+            </select>
+          </label>
+          <label className="flex gap-2 text-sm">
+            <input type="checkbox" checked={geminiVoiceConsent} disabled={busy || captureActive || selectedProvider !== 'gemini' || !configured('gemini') || !geminiTest.isSuccess}
+              onChange={event => {stopAudio(); setConsentedVoiceMode(event.target.checked ? geminiBillingMode : null);}}/>
+            Send Gemini replies as text to Google for speech using my saved Gemini settings.
+          </label>
+          <p className="text-xs">{selectedProvider !== 'gemini' || !configured('gemini')
+            ? 'Choose Gemini as the chat provider and save your Gemini key first.'
+            : geminiTest.data?.enabled ? 'Speech shares your Gemini Free Tier test request limit.'
+              : 'Speech uses your Gemini API usage limits and may incur a separate provider charge.'}</p>
+        </div>}
         <ConversationAudio language={language} busy={busy} onActiveChange={setCaptureActive}
+          onStopPlayback={stopAudio}
           onTranscript={text => {void send(text, false, true);}} onError={setNotice}/>
         <div className="flex flex-wrap gap-1">
           {['Runtime status', 'Pause autopilot', 'Resume autopilot', 'Emergency stop'].map(command =>

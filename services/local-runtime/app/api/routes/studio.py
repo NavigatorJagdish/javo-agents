@@ -68,9 +68,15 @@ async def check(kind: Literal['image', 'video']):
         return await asyncio.wait_for(studio.preflight(config(), kind), 20)
     except HTTPException:
         raise
+    except studio.SetupUnavailable as error:
+        message = str(error)
+    except httpx.ConnectError:
+        message = 'Could not reach ComfyUI. Start the local service and check the saved URL.'
+    except (TimeoutError, httpx.TimeoutException):
+        message = 'ComfyUI did not respond in time. Check whether the local service is busy or restarting.'
     except Exception:
-        return {'ready': False, 'generation_verified': False, 'kind': kind,
-                'message': 'Local service, native nodes or selected model files are unavailable. Check your ComfyUI setup. No generation was submitted.'}
+        message = 'The service did not return a compatible generation inventory. Check the saved URL and ComfyUI version.'
+    return {'ready': False, 'generation_verified': False, 'kind': kind, 'message': message}
 
 
 @router.get('/jobs')
@@ -93,6 +99,8 @@ async def submit(body: studio.Generation, session=Depends(get_session)):
         raise HTTPException(409, 'Creation settings changed. Reload and review the selected models before submitting.')
     try:
         await asyncio.wait_for(studio.preflight(cfg, body.kind), 20)
+    except studio.SetupUnavailable as error:
+        raise HTTPException(409, str(error)) from None
     except Exception:
         raise HTTPException(503, 'Generation service or selected models are unavailable. No job was submitted.') from None
     await session.execute(text('BEGIN IMMEDIATE'))

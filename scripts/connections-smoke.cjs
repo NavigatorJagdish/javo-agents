@@ -84,6 +84,25 @@ const fs=require('node:fs');
     await page.getByText('Fixture Gemini reply: hello free tier',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.__spoken.at(-1)),'Fixture Gemini reply: voice follow-up');
     assert.equal(new URL(page.url()).hash,'#/');
+    await page.getByLabel('Spoken reply').selectOption('gemini');
+    await page.getByLabel('Gemini voice tone').selectOption('warm');
+    await page.getByRole('checkbox',{name:/Send Gemini replies as text/}).check();
+    const speech = page.waitForResponse(response => response.url().endsWith('/api/voice/gemini-speech'));
+    await page.getByRole('button',{name:'Start voice chat',exact:true}).click();
+    const generated = await speech;
+    assert.equal(generated.status(),200,await generated.text());
+    assert.deepEqual(generated.request().postDataJSON(), {
+      text:'Fixture Gemini reply: voice follow-up', tone:'warm', cloud_consent:true, billing_mode:'free-test',
+    });
+    await page.getByText(/Gemini voice ready/).waitFor();
+    await page.getByLabel('Generated reply audio').waitFor();
+    await page.waitForFunction(()=>document.querySelector('#workspace-reply-audio audio')?.readyState>=1);
+    await page.getByRole('link',{name:'Download reply WAV',exact:true}).waitFor();
+    await page.getByLabel('Companion message').fill('demo speech refusal');
+    await page.getByRole('button',{name:'Send',exact:true}).click();
+    await page.getByText('Fixture Gemini reply: demo speech refusal',{exact:true}).waitFor();
+    await page.getByText(/Provider quota or rate limit reached/).waitFor();
+    assert.equal(writes.filter(url=>url.endsWith('/api/voice/gemini-speech')).length,2);
     await page.evaluate(()=>location.hash='/voice-studio');
     await page.getByRole('heading',{name:'Voice studio',exact:true}).waitFor();
     assert.equal(await page.getByLabel('Companion message').count(),0);

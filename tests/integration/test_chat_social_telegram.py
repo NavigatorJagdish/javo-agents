@@ -1,6 +1,8 @@
 """Real authenticated routes/SQL/vaults/workers with synthetic official HTTP APIs."""
 
+import io
 import time
+import wave
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
@@ -470,6 +472,49 @@ def test_gemini_test_key_is_bound_and_zero_paid_budget_is_supported(owner_runtim
             == 503
         )
         assert sum(url.endswith(":generateContent") for _, _, url in official.calls) == 10
+
+
+def test_gemini_voice_uses_saved_free_mode_and_privacy(owner_runtime, official):
+    factory, _ = owner_runtime
+    route = "/api/voice/gemini-speech"
+    payload = {"text": "Reply to demo@example.com.", "tone": "calm", "cloud_consent": True, "billing_mode": "free-test"}
+    with factory() as client:
+        assert client.post(route, json=payload).status_code == 409
+        assert client.put("/api/settings/gemini-test", json={
+            "api_key": "synthetic-speech-free-project-key", "confirmed_free_project": True,
+        }).status_code == 200
+        assert client.post(route, json={**payload, "cloud_consent": 1}).status_code == 422
+        assert client.post(route, json={**payload, "billing_mode": "paid"}).status_code == 409
+        assert client.post(route, json={**payload, "text": "token=synthetic-blocked-secret"}).status_code == 403
+        assert not official.gemini_speech
+        reply = client.post(route, json=payload)
+        assert reply.status_code == 200, reply.text
+        assert reply.headers["cache-control"] == "no-store"
+        with wave.open(io.BytesIO(reply.content)) as audio:
+            assert (audio.getframerate(), audio.getnchannels(), audio.getnframes()) == (24000, 1, 4800)
+        sent = official.gemini_speech[0]
+        assert "demo@example.com" not in str(sent) and "[REDACTED_EMAIL]" in str(sent)
+        assert sent["generationConfig"]["responseModalities"] == ["AUDIO"]
+        for _ in range(9):
+            assert client.post("/api/chat/message", json={"transcript": "free tier ledger check"}).status_code == 200
+        assert client.post(route, json=payload).status_code == 429
+        assert len(official.gemini_speech) == 1
+
+
+def test_gemini_voice_paid_activation_and_budget_gate(owner_runtime, official):
+    factory, _ = owner_runtime
+    route = "/api/voice/gemini-speech"
+    payload = {"text": "A short answer.", "billing_mode": "paid", "cloud_consent": True}
+    with factory() as client:
+        activate(client, "gemini")
+        assert client.put("/api/settings/", json={"ai_daily_budget": 0.001}).status_code == 200
+        assert client.post(route, json=payload).status_code == 429
+        assert not official.gemini_speech
+        assert client.put("/api/settings/", json={"ai_daily_budget": 1}).status_code == 200
+        assert client.post(route, json=payload).status_code == 200
+        assert client.post("/api/security/emergency-stop", json={"reason": "Test stop"}).status_code == 200
+        assert client.post(route, json=payload).status_code == 503
+        assert len(official.gemini_speech) == 1
 
 
 def test_gemini_specialist_and_reviewed_workflow_node_return_real_drafts(owner_runtime, official):

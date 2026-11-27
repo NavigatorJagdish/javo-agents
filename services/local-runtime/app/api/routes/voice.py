@@ -16,7 +16,7 @@ from app.api.routes import security
 from app.core.ai_router import get_ai_router
 from app.core.resource_manager import get_resource_manager, WorkAdmissionRefused
 from app.database import get_session
-from app.services import speech
+from app.services import gemini_speech, speech
 from app.core.provider_store import VaultUnavailable
 
 router = APIRouter(prefix="/voice", tags=["voice"])
@@ -35,6 +35,7 @@ class VoiceCommandRequest(BaseModel):
     transcript: str = Field(min_length=1, max_length=8000)
     language: Literal["en", "hi", "hinglish", "hi-IN", "en-IN", "en-US"] = "hinglish"
     confirmed: bool = Field(default=False, strict=True)
+    spoken_reply: bool = Field(default=False, strict=True)
     provider: Literal["ollama", "gemini", "openai"] = "ollama"
     history: list[ChatTurn] = Field(default_factory=list, max_length=12)
 
@@ -119,6 +120,12 @@ async def _await_connected(request: Request, operation):
         await asyncio.gather(work, watcher, return_exceptions=True)
 
 
+@router.post("/gemini-speech")
+async def gemini_voice(body: gemini_speech.SpeechRequest, request: Request):
+    audio = await _await_connected(request, gemini_speech.synthesize(body))
+    return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
 @router.post("/command", response_model=VoiceCommandResponse)
 async def process_voice_command(
     body: VoiceCommandRequest,
@@ -187,6 +194,7 @@ async def process_voice_command(
                         body.provider,
                         body.language,
                         model=body.model,
+                        spoken=body.spoken_reply,
                     ),
                 )
             )

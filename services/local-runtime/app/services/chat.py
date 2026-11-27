@@ -27,7 +27,7 @@ def selected_provider(provider=None):
     return name
 
 
-async def reply(text, history, provider=None, language="hinglish", *, model=None):
+async def reply(text, history, provider=None, language="hinglish", *, model=None, spoken=False):
     name = selected_provider(provider)
     document = provider_settings.effective()
     config = document["providers"].get(name, {})
@@ -46,6 +46,8 @@ async def reply(text, history, provider=None, language="hinglish", *, model=None
         "Never claim to have posted, approved, inspected private files, or executed commands. "
         "Audio is optional and controlled separately by the user. If an action is unavailable, explain honestly."
     )
+    if spoken:
+        system += " Give a natural, concise spoken reply under 750 characters. Avoid tables and markdown."
     invoked = False
 
     async def generate():

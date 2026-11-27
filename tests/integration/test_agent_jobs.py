@@ -82,19 +82,19 @@ def test_queued_goal_summary_survives_restart_and_records_task_result(owner_runt
         assert any(row["action"] == "execution_completed" for row in saved_task["audit_trail"])
 
 
-def test_unsupported_invalid_disabled_and_cancelled_requests_are_honest(owner_runtime):
+def test_invalid_disabled_and_cancelled_requests_are_honest(owner_runtime):
     factory, _ = owner_runtime
     with factory() as client:
         assert (
-            client.post("/api/agents/content_publisher/run", json={"task_data": {}}).status_code
-            == 501
+            client.post("/api/agents/content_publisher/run", json={"task_data": {"action": "publish"}}).status_code
+            == 422
         )
         assert client.get("/api/agents/content_publisher/executions").json() == []
         task = client.post(
             "/api/tasks/",
-            json={"title": "Unavailable publisher", "assigned_agent": "content_publisher"},
+            json={"title": "Publication without a draft brief", "assigned_agent": "content_publisher"},
         ).json()
-        assert client.post("/api/tasks/" + task["task_id"] + "/execute").status_code == 501
+        assert client.post("/api/tasks/" + task["task_id"] + "/execute").status_code == 422
         assert client.get("/api/tasks/" + task["task_id"]).json()["state"] == "pending"
         assert (
             client.post(

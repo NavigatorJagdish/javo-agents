@@ -44,6 +44,7 @@ export const MainLayout: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [stopModalOpen, setStopModalOpen] = useState(false);
+  const [autopilotPending, setAutopilotPending] = useState(false);
 
   const {
     theme,
@@ -64,6 +65,7 @@ export const MainLayout: React.FC = () => {
   const control = useQuery({ queryKey: ['runtime-control'], queryFn: () => apiRequest<{ paused: boolean; emergency_stopped: boolean }>('/api/security/autopilot-status'), refetchInterval: 5000, retry: false });
   const emergencyStopped = control.data?.emergency_stopped ?? false;
   const autopilotEnabled = control.isSuccess && !control.data.paused;
+  const autopilotState = control.isError || control.isPending ? 'UNKNOWN' : autopilotEnabled && !emergencyStopped ? 'ON' : 'OFF';
   const emergencyStopMutation = useEmergencyStopMutation();
 
   useEffect(() => {
@@ -113,13 +115,15 @@ export const MainLayout: React.FC = () => {
     } catch { addToast('Resume failed', 'Runtime did not confirm the request.', 'error'); }
   };
   const handleAutopilot = async () => {
-    if (emergencyStopped) return;
+    if (emergencyStopped || !control.isSuccess || autopilotPending) return;
+    setAutopilotPending(true);
     try {
       await apiRequest(autopilotEnabled ? '/api/security/pause' : '/api/security/resume', { method: 'POST' });
       await control.refetch();
       setAutopilotEnabled(!autopilotEnabled);
       addToast('Command confirmed', 'Runtime confirmed pause/resume.', 'info');
     } catch { addToast('Command failed', 'Runtime did not confirm the request.', 'error'); }
+    finally { setAutopilotPending(false); }
   };
 
   const handleQuickSearch = (e: React.FormEvent) => {
@@ -213,15 +217,17 @@ export const MainLayout: React.FC = () => {
             {/* Autopilot pill */}
             <button
               type="button"
-                onClick={handleAutopilot}
-              className={`hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+              onClick={handleAutopilot}
+              disabled={emergencyStopped || !control.isSuccess || autopilotPending}
+              aria-label={`Autopilot: ${autopilotState}`}
+              className={`inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
                 autopilotEnabled && !emergencyStopped
                   ? 'bg-[#C8B184]/12 border-[#C8B184]/35 text-[#816934] dark:text-[#C8B184]'
                   : 'bg-slate-100 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-400'
               }`}
             >
               <Activity className="h-3.5 w-3.5" />
-              Autopilot: {control.isError || control.isPending ? 'UNKNOWN' : autopilotEnabled && !emergencyStopped ? 'ON' : 'OFF'}
+              <span aria-hidden="true"><span className="hidden md:inline">Autopilot: </span>{autopilotState === 'UNKNOWN' ? 'Unknown' : autopilotState}</span>
             </button>
 
             {/* Theme toggle */}
@@ -243,6 +249,7 @@ export const MainLayout: React.FC = () => {
               <Button
                 size="sm"
                 variant="danger"
+                aria-label="Emergency Stop"
                 leftIcon={<OctagonAlert className="h-4 w-4" />}
                 onClick={() => setStopModalOpen(true)}
               >

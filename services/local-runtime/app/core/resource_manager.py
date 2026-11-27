@@ -142,10 +142,10 @@ class ResourceManager:
     async def run_interactive(
         self, task_id: str, coro_factory: Callable[[], Awaitable[Any]]
     ) -> Any:
-        """Bound lightweight cloud chat independently from paused automation.
+        """Bound lightweight cloud chat and short speech independently from paused automation.
 
         Emergency stop/shutdown still cancel the registered operation. This is
-        not admission for local inference, media, publishing or autonomous jobs.
+        not admission for local inference, media rendering, publishing or autonomous jobs.
         """
         if self._emergency_stopped or self._closing:
             raise WorkAdmissionRefused("Interactive chat is stopped")

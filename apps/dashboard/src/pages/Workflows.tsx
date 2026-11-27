@@ -1,5 +1,6 @@
 import { N8nWorkflowTemplates, useOfficialAccounts } from '../components/WorkflowConnections';
 import { useAgentsQuery } from '../api/hooks';
+import { StudioDraftActions } from '../components/StudioDraftActions';
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBeforeUnload, useBlocker } from "react-router-dom";
@@ -418,26 +419,34 @@ export const Workflows: React.FC = () => {
     setSelected(ai);
     setDirty(true);
   }
-  function specialistTemplate() {
+  function specialistTemplate(media = false) {
     blank();
     const specs = [
       {kind: 'trigger', label: 'Manual start', config: {}},
-      {kind: 'ai_prompt', label: 'Draft caption', config: {
+      media ? {kind: 'ai_prompt', label: 'Draft image brief', config: {
+        prompt: 'From the supplied campaign brief, write one original photorealistic image prompt in under 700 characters. Describe the subject, scene, lighting and framing.',
+        provider: 'workspace', specialist: 'content_factory', max_tokens: 256,
+      }} : {kind: 'ai_prompt', label: 'Draft caption', config: {
         prompt: 'Use the supplied brief and confirmed facts to write one caption.',
         provider: 'workspace', specialist: 'content_factory', max_tokens: 384,
       }},
-      {kind: 'ai_prompt', label: 'Check the caption', config: {
+      media ? {kind: 'ai_prompt', label: 'Draft short video brief', config: {
+        prompt: 'Review the previous image prompt and the supplied brief. Write one short video prompt under 700 characters. Keep the same subject and lighting. Specify camera and subject movement.',
+        provider: 'workspace', specialist: 'quality_inspector', max_tokens: 256,
+      }} : {kind: 'ai_prompt', label: 'Check the caption', config: {
         prompt: 'Review the previous caption against the supplied facts. Return the revised caption and a short note on any claims the owner should check.',
         provider: 'workspace', specialist: 'quality_inspector', max_tokens: 512,
       }},
-      {kind: 'approval', label: 'Review revised caption', config: {
-        instructions: 'Verify the revised caption and its claims. Approve to finish the run.',
+      {kind: 'approval', label: media ? 'Review media briefs' : 'Review revised caption', config: {
+        instructions: media ? 'Review the video brief here. The image brief is saved in this run’s execution history.' :
+          'Verify the revised caption and its claims. Approve to finish the run.',
       }},
       {kind: 'end', label: 'End', config: {}},
     ];
     const ids = specs.map(() => crypto.randomUUID());
-    setName('Caption draft and quality review');
-    setDescription('Draft a caption, check its claims, then review the revision.');
+    setName(media ? 'Image and short video briefs' : 'Caption draft and quality review');
+    setDescription(media ? 'Draft a photo brief and pass it to a second specialist for a matching video brief.' :
+      'Draft a caption, check its claims, then review the revision.');
     setNodes(specs.map((spec, index) => ({
       id: ids[index], type: 'workflow', position: {x: 30 + index * 240, y: 90},
       data: {...spec, entry: index === 0},
@@ -671,7 +680,8 @@ export const Workflows: React.FC = () => {
         <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>template('hindi'))}>Use Hindi voice script template</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>template('trends'))}>Use trend ideas template</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(conditionalTemplate)}>Use conditional review template</Button>
-        <Button variant="secondary" disabled={busy} onClick={()=>guard(specialistTemplate)}>Use caption and quality review</Button>
+        <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>specialistTemplate())}>Use caption and quality review</Button>
+        <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>specialistTemplate(true))}>Use image and video briefs</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>scheduleTemplate())}>Use posting time and review</Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>scheduleTemplate(true))}>Use social connection check</Button>
       </div>
@@ -1241,9 +1251,14 @@ export const Workflows: React.FC = () => {
                   {typeof event.output?.matched==='boolean'&&<p>Chosen branch: {event.output.matched?'true':'false'}</p>}
                   {event.output?.decision&&<p>Owner review: {event.output.decision}</p>}
                   {event.output?.text && (
-                    <pre className="whitespace-pre-wrap break-words rounded bg-slate-100 dark:bg-slate-950 p-3">
-                      {event.output.text}
-                    </pre>
+                    <div className="space-y-2">
+                      <pre className="whitespace-pre-wrap break-words rounded bg-slate-100 dark:bg-slate-950 p-3">
+                        {event.output.text}
+                      </pre>
+                      {item.status === 'completed' && event.node_type === 'ai_prompt' && (
+                        <StudioDraftActions text={event.output.text} />
+                      )}
+                    </div>
                   )}
                 </div>
               ))}

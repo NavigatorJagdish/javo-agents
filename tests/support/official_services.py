@@ -1,6 +1,7 @@
 """Synthetic official HTTP responses for tests only. Never imported by product code."""
 
 import asyncio
+import base64
 import json
 import time
 from collections import deque
@@ -25,6 +26,7 @@ class OfficialServices:
         self.missing_gemini_models = set()
         self.youtube_channels = ["UC_SYNTHETIC"]
         self.gemini_generation = []
+        self.gemini_speech = []
         self.uploaded = b""
         self.real_client = httpx.AsyncClient
 
@@ -57,14 +59,20 @@ class OfficialServices:
                 value = json.loads(request.content)
                 data = json.loads(value["messages"][-1]["content"])
                 assert value.get("store") is False
-                text = (
-                    "Synthetic saved workflow draft."
-                    if "instruction" in data
-                    else "Fixture Javo reply: "
-                    + data.get("user_message", "")
-                    + "; prior turns: "
-                    + str(len(data.get("previous_turns", [])))
-                )
+                instruction = data.get("instruction", "")
+                if instruction.startswith("From the supplied campaign brief,"):
+                    text = "Demo image brief: amber tea in a ceramic cup, window light, close-up."
+                elif instruction.startswith("Review the previous image prompt"):
+                    assert data["previous_output"].startswith("Demo image brief:")
+                    text = "Demo video brief: track slowly toward the same amber tea as steam rises."
+                elif instruction:
+                    text = "Synthetic saved workflow draft."
+                elif "brief" in data:
+                    role = value["messages"][0]["content"].split(" Treat the supplied data", 1)[0]
+                    text = f"Demo report for {data['brief']}\nRole instruction: {role}"
+                else:
+                    text = "Fixture Javo reply: " + data.get("user_message", "")
+                    text += "; prior turns: " + str(len(data.get("previous_turns", [])))
                 return result(
                     {
                         "choices": [{"message": {"content": text}}],
@@ -88,6 +96,20 @@ class OfficialServices:
                 self.gemini_generation.append((model, value["generationConfig"]))
                 if model in self.missing_gemini_models:
                     return httpx.Response(404, json={"error": {"status": "NOT_FOUND"}})
+                if model == "gemini-2.5-flash-preview-tts":
+                    self.gemini_speech.append(value)
+                    if "demo speech refusal" in value["contents"][0]["parts"][0]["text"]:
+                        return httpx.Response(429, json={"error": {"status": "RESOURCE_EXHAUSTED"}})
+                    return result({
+                        "candidates": [{
+                            "finishReason": "STOP",
+                            "content": {"parts": [{"inlineData": {
+                                "mimeType": "audio/L16;codec=pcm;rate=24000",
+                                "data": base64.b64encode(b"\x00\x00" * 4800).decode(),
+                            }}]},
+                        }],
+                        "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 5},
+                    })
                 data = json.loads(value["contents"][0]["parts"][0]["text"])
                 return result(
                     {

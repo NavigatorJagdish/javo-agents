@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, Badge, Button, Modal } from '@javo/design-system';
+import { Link } from 'react-router-dom';
+import { StudioDraftActions } from '../components/StudioDraftActions';
 import { apiClient, apiRequest, ApiError, type GoalDto } from '../api/client';
 import {
   useAgentsQuery,
@@ -14,6 +16,7 @@ function SavedResult({ value }: { value: Record<string, unknown> }) {
     <div className="mt-3 space-y-2">
       <p className="text-xs text-slate-500">Draft · {String(value.provider)} · {String(value.model)}</p>
       <p className="whitespace-pre-wrap break-words text-sm">{value.text}</p>
+      <StudioDraftActions text={value.text} />
     </div>
   );
   const usage = value.usage as
@@ -131,7 +134,8 @@ export const AITeam: React.FC = () => {
       <div>
         <h1 className="text-2xl font-bold">AI Team</h1>
         <p className="mt-1 text-sm text-slate-500">
-          {runnableCount ?? '—'} specialists with runnable tasks. Draft work uses your saved API provider.
+          {runnableCount ?? '—'} roles with runnable tasks. Text reports use your saved API provider.
+          {' '}<Link className="underline" to="/settings">Manage API setup</Link>
         </p>
       </div>
       <label className="block">

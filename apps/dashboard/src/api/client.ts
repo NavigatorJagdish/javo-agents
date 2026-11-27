@@ -1,8 +1,12 @@
 function resolveApiBaseUrl(): string {
   if (typeof window !== 'undefined') {
     const paramBase = new URLSearchParams(window.location.search).get('apiBase');
-    if (paramBase && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(paramBase)) {
+    const loopback = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
+    if (paramBase && loopback.test(paramBase)) {
       return paramBase.replace(/\/+$/, '');
+    }
+    if (import.meta.env.PROD && window.location.pathname.startsWith('/dashboard/') && loopback.test(window.location.origin)) {
+      return window.location.origin;
     }
   }
   return import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';

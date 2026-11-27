@@ -1,4 +1,4 @@
-"""Scope creator assistance to a reviewed text brief and one API response."""
+"""Scope specialist reports to a supplied brief and one API response."""
 
 import json
 
@@ -41,6 +41,86 @@ BRIEFS = {
     "community_manager": (
         "Reply drafts",
         "Draft respectful replies to the supplied comments and flag sensitive items for human review.",
+    ),
+    "orchestrator": (
+        "Team handoff plan",
+        "Turn the brief into ordered specialist assignments. Include the input, expected output and review point for each handoff.",
+    ),
+    "smart_memory": (
+        "Workspace notes",
+        "Summarize the supplied notes into decisions, preferences and open questions. Mark facts needing confirmation.",
+    ),
+    "self_upgrading_engineer": (
+        "Maintenance review",
+        "Prioritize the supplied maintenance findings. Propose small reversible fixes and ways to verify them.",
+    ),
+    "telegram_agent": (
+        "Telegram setup review",
+        "Use the supplied status to identify the next Telegram pairing or troubleshooting steps. Never request a token.",
+    ),
+    "brand_manager": (
+        "Brand consistency review",
+        "Compare the supplied draft against the given brand rules. Flag specific inconsistencies and propose edits.",
+    ),
+    "voice_agent": (
+        "Voice direction",
+        "Write a short narration and give pronunciation, pace and tone notes for the supplied audience.",
+    ),
+    "api_integration": (
+        "API connection review",
+        "Assess the supplied connection status, permissions and errors. Give a verification checklist and never request secrets.",
+    ),
+    "content_publisher": (
+        "Publication readiness review",
+        "Check the supplied caption, asset description, destination and timing. Flag missing approvals and format information.",
+    ),
+    "account_guardian": (
+        "Account readiness review",
+        "Review the supplied account settings and connection evidence. Identify missing proof and suggest safe owner checks.",
+    ),
+    "resource_optimizer": (
+        "Resource usage review",
+        "Interpret supplied CPU, memory or queue measurements and suggest practical ways to reduce load.",
+    ),
+    "approval_manager": (
+        "Approval checklist",
+        "Summarize the exact action described and list the details an owner should verify before deciding.",
+    ),
+    "recovery_agent": (
+        "Recovery plan",
+        "Turn the supplied incident and backup information into ordered recovery checks. Call out missing backup proof and uncertain outcomes.",
+    ),
+    "plugin_trust": (
+        "Integration due diligence",
+        "Review the supplied integration version, permissions and license evidence. List gaps and conditions for owner review.",
+    ),
+    "security_guardian": (
+        "Defensive security review",
+        "Review the supplied defensive settings or audit findings. Recommend fixes and safe verification. Do not provide attack or exploit steps.",
+    ),
+    "workflow_automation": (
+        "Workflow design",
+        "Plan a workflow using the supplied inputs, supported steps and review requirements. Identify missing dependencies.",
+    ),
+    "reporting_agent": (
+        "Client status report",
+        "Turn the supplied results into a client-facing summary with delivered work, evidence, blockers and decisions needed.",
+    ),
+    "release_agent": (
+        "Release readiness review",
+        "Review the supplied changes and test evidence. Draft release notes and identify blockers or items awaiting validation.",
+    ),
+    "device_sync_agent": (
+        "Device sync review",
+        "Compare the supplied state of the two devices. Identify conflicting records and checks to perform before reconciling them.",
+    ),
+    "ux_assistant": (
+        "Usability review",
+        "Review the supplied screen description and user journey. Identify where a new user may get stuck and propose actionable fixes.",
+    ),
+    "compliance_agent": (
+        "Disclosure and privacy checklist",
+        "Review the supplied content for potential privacy or sponsorship disclosures. Identify checks for a human reviewer and avoid a legal determination.",
     ),
 }
 

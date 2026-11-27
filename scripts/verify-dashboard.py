@@ -21,6 +21,7 @@ parser.add_argument(
     "--scenario",
     choices=[
         "dashboard",
+        "first-client",
         "goals",
         "usage",
         "agents",
@@ -150,6 +151,8 @@ engine.dispose()
         ledger.settle(request_id, prompt_tokens=3, completion_tokens=5, cost_microusd=0)
     with (data / "runtime.log").open("w", encoding="utf-8") as log:
         bundled = os.environ.get("JAVO_RUNTIME_EXE")
+        if bundled and args.scenario == "first-client":
+            raise RuntimeError("First-client demo API is available only for an isolated source runtime")
         module = "app.main:app"
         if not bundled:
             # Synthetic model/read operations exercise the real worker with
@@ -161,7 +164,10 @@ engine.dispose()
                 "from app.services import provider_settings as p\n"
                 'p.update_provider("ollama", {"enabled":True})\n'
             )
-            if args.scenario in ("dashboard", "workflows", "connections") and not (
+            if args.scenario == "first-client":
+                # Keep real host resource admission and start with no saved provider.
+                bootstrap = ""
+            if args.scenario in ("dashboard", "workflows", "connections", "first-client") and not (
                 args.scenario == "workflows" and env.get("JAVO_TEST_LEGACY_WORKFLOW")
             ):
                 bootstrap += (
@@ -170,7 +176,7 @@ engine.dispose()
                     "module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)\n"
                     "fixtures=module.OfficialServices();httpx.AsyncClient=fixtures.client\n"
                 )
-                if args.scenario != "connections":
+                if args.scenario not in ("connections", "first-client"):
                     bootstrap += (
                         'p.update_provider("openai", {"enabled":True,"api_key":"synthetic-ui-key","model":"gpt-6-luna"})\n'
                         'p.update_ai_settings({"default_ai_provider":"openai","cloud_execution_authorized":True,"ai_daily_budget":5,"ai_monthly_budget":5})\n'
@@ -222,9 +228,11 @@ engine.dispose()
                 "setup": "setup-smoke.cjs",
                 "workflows": "workflows-smoke.cjs",
                 "dashboard": "dashboard-smoke.cjs",
+                "first-client": "first-client-smoke.cjs",
             }[args.scenario]
             result = subprocess.run(
-                ["node", str(repo / "scripts" / scenario)], env=env, timeout=120
+                ["node", str(repo / "scripts" / scenario)], env=env,
+                timeout=240 if args.scenario == "first-client" else 120,
             )
             if result.returncode:
                 sys.exit(result.returncode)

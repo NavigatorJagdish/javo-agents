@@ -14,6 +14,10 @@ from app.config import get_settings
 from app.core.provider_store import ProviderVault
 
 
+class SetupUnavailable(ValueError):
+    """An actionable, user-facing preflight refusal."""
+
+
 class Configuration(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     enabled: bool = Field(default=False, strict=True)
@@ -123,20 +127,24 @@ def graph(cfg, body, job_id):
 
 async def preflight(cfg, kind):
     if not cfg['enabled']:
-        raise ValueError('Local generation is disabled')
+        raise SetupUnavailable('Local generation is disabled. Enable reviewed submissions and save your creation setup.')
     classes = ['CheckpointLoaderSimple', 'CLIPTextEncode', 'EmptyLatentImage', 'KSampler', 'VAEDecode', 'SaveImage'] if kind == 'image' else ['UNETLoader', 'CLIPLoader', 'VAELoader', 'CLIPTextEncode', 'EmptyHunyuanLatentVideo', 'ModelSamplingSD3', 'KSampler', 'VAEDecode', 'CreateVideo', 'SaveVideo']
+    models = [('CheckpointLoaderSimple', 'ckpt_name', 'image_checkpoint', 'image checkpoint')] if kind == 'image' else [
+        ('UNETLoader', 'unet_name', 'video_unet', 'video UNet'), ('CLIPLoader', 'clip_name', 'video_clip', 'text encoder'),
+        ('VAELoader', 'vae_name', 'video_vae', 'video VAE')]
+    missing = [label for _, _, key, label in models if not cfg[key]]
+    if missing:
+        raise SetupUnavailable('Enter the installed model names for: ' + ', '.join(missing) + '.')
     inventories = {}
     for name in classes:
         value = await json_request(cfg, 'GET', '/object_info/'+name)
-        if name not in value:
-            raise ValueError('A required native generation node is unavailable')
+        if not isinstance(value, dict) or not isinstance(value.get(name), dict):
+            raise SetupUnavailable(f'ComfyUI does not expose the required native node {name}.')
         inventories[name] = value[name]
-    models = [('CheckpointLoaderSimple', 'ckpt_name', cfg['image_checkpoint'])] if kind == 'image' else [
-        ('UNETLoader', 'unet_name', cfg['video_unet']), ('CLIPLoader', 'clip_name', cfg['video_clip']), ('VAELoader', 'vae_name', cfg['video_vae'])]
-    for cls, field, selected in models:
+    for cls, field, key, label in models:
         choices = inventories[cls]['input']['required'][field][0]
-        if not selected or selected not in choices:
-            raise ValueError('Select installed compatible models from the generation service inventory')
+        if not isinstance(choices, list) or cfg[key] not in choices:
+            raise SetupUnavailable(f'The selected {label} was not listed by ComfyUI. Check its installed filename.')
     return {'ready': True, 'generation_verified': False, 'kind': kind}
 
 

@@ -5,15 +5,17 @@ runtime. It no longer displays sample success percentages, completed-task
 counts or model assignments. Registration/enabled state does not certify a
 module's full functionality. The available-operation list is authoritative.
 
-Initially supported operations are local reads:
+Local summary roles:
 
 - Budget Guardian: saved usage summary and the current budget-policy check.
 - Goal Persistence: a real owner-scoped saved goal/evidence/milestone summary.
 
-They do not call a model, post to a platform, execute arbitrary downloaded code,
-generate experiments or authorize spending. Other specialist run requests return
-501 until their execution path is completed and reviewed. The Master
-Orchestrator and other source definitions remain under development.
+The 28 other registered roles generate a text report from the supplied brief
+through the configured Gemini or OpenAI provider. The Master Orchestrator
+returns a handoff plan. In a saved workflow, AI Prompt nodes can select these
+roles and pass the previous output into the next specialist. Operating actions
+such as publication, release, device sync and remote account changes still use
+their separate project controls and approval steps.
 
 `POST /agents/{key-or-id}/run` accepts `task_data` and an optional linked
 `task_id`. It returns a queued receipt, not a completed result. Supported inputs
@@ -45,8 +47,9 @@ Conditional completion prevents a late result from overwriting cancellation.
 The worker also classifies emergency-stop interruption as cancelled before the
 control endpoint finishes its database updates. A forced delayed-control test
 covers that race, including when the worker finishes recording first.
-The UI presents readable goal/budget results and explicit unavailable/error
-states. It does not replace failed calls with prototype data.
+The UI presents goal and budget summaries, readable text reports and error
+details. A report or completed AI Prompt can provide the editable brief in
+Creation Studio for a separately reviewed image or video request.
 
 On upgrade, code-owned registry metadata is refreshed while owner enable/disable
 choices, saved agent configuration and execution history are preserved.
