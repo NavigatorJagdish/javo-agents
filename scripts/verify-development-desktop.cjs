@@ -8,9 +8,17 @@ const path = require('node:path');
 (async () => {
   const root = path.resolve(__dirname, '..');
   const tempRoot = fs.realpathSync(os.tmpdir());
-  const profile = fs.mkdtempSync(path.join(tempRoot, 'javo-development-'));
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('JAVO_') && name !== 'ELECTRON_RUN_AS_NODE'));
-  const env = {...inherited, JAVO_USER_DATA_DIR: profile};
+  const n8nSettings = {};
+  const testN8n = process.env.JAVO_VERIFY_N8N === '1';
+  if (testN8n) {
+    for (const key of ['JAVO_N8N_INSTALL_DIR', 'JAVO_N8N_NODE_EXECUTABLE']) {
+      assert(path.isAbsolute(process.env[key] || ''), `Provide an absolute ${key} for local n8n acceptance`);
+      n8nSettings[key] = process.env[key];
+    }
+  }
+  const profile = fs.mkdtempSync(path.join(tempRoot, 'javo-development-'));
+  const env = {...inherited, ...n8nSettings, JAVO_USER_DATA_DIR: profile};
   const failures = [];
   let app;
   let base;
@@ -34,6 +42,27 @@ const path = require('node:path');
     await page.getByRole('button',{name:'Workflows',exact:true}).click();
     await page.getByRole('heading',{name:'Workflows',exact:true}).waitFor();
     await page.getByRole('button',{name:'Use caption draft template',exact:true}).waitFor();
+    if (testN8n) {
+      await page.getByRole('button', {name:'New n8n workflow',exact:true}).click();
+      await page.getByText(/Local n8n .* runner ready/).waitFor();
+      await page.getByLabel('Workflow name', {exact:true}).fill('Desktop n8n acceptance');
+      await page.getByLabel('Node configuration (JSON)', {exact:true}).fill(JSON.stringify({
+        fields: {approved:false, title:'Built Electron n8n draft', priority:3},
+      }));
+      await page.getByRole('button', {name:'Save workflow',exact:true}).click();
+      await page.getByText('Saved revision 1', {exact:true}).waitFor();
+      await page.getByRole('button', {name:'Autopilot: OFF',exact:true}).click();
+      await page.getByRole('button', {name:'Review manual run',exact:true}).click();
+      await page.getByLabel('Trigger data (JSON)', {exact:true}).fill('{"channel":"desktop"}');
+      await page.getByRole('button', {name:'Confirm manual run',exact:true}).click();
+      await page.getByText('Run: completed · revision 1', {exact:true}).waitFor({timeout:310000});
+      await page.getByText('Chosen branch: false', {exact:true}).waitFor();
+      const result = JSON.parse(await page.locator('pre').filter({hasText:'Held for edits'}).innerText());
+      assert.deepEqual(result, {
+        channel:'desktop', approved:false, title:'Built Electron n8n draft', priority:3, stage:'Held for edits',
+      });
+      console.log('DEVELOPMENT_ELECTRON_BUILT_DASHBOARD_REAL_N8N_RESULT_OK');
+    }
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await page.getByText('Completed AI requests: 0',{exact:true}).waitFor();
     await app.close();

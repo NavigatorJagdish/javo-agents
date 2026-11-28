@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     upload_dir: str = Field(default="./uploads")
     backup_dir: str = Field(default="./backups")
     thumbnail_dir: str = Field(default="./thumbnails")
+    n8n_install_dir: str | None = None
+    n8n_node_executable: str | None = None
 
     # AI Providers
     ollama_base_url: str = "http://localhost:11434"

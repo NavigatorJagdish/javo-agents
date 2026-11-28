@@ -18,6 +18,12 @@ not a complete source/security/legal audit of those repositories.
 | Kokoro/Whisper | Optional externally stored model files with original notices/provenance; separate model terms require review |
 | Other catalog references | Preserve their upstream license/notice requirements; no blanket approval of dependencies/models/services |
 
+The optional in-app n8n workflow path uses Javo's editor and an independently
+installed n8n CLI. It does not bundle or embed vendor UI, packages, credentials
+or a shared n8n service. Use it locally for internal workflows and review
+[upstream n8n terms](https://github.com/n8n-io/n8n/blob/n8n%402.49.7/LICENSE.md)
+for the intended distribution and commercial use before offering it to customers.
+
 Upstream [issue3731](https://github.com/k2-fsa/sherpa-onnx/issues/3731) and
 [mergedPR4055](https://github.com/k2-fsa/sherpa-onnx/pull/4055) describe removing
 the old espeak/piper frontend in sherpa2. Javo uses its native lexicon frontend

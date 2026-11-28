@@ -34,6 +34,7 @@ class NodeType(str, enum.Enum):
     NOTIFICATION = "notification"
     ANALYTICS = "analytics"
     DELAY = "delay"
+    N8N_FIELDS = "n8n_fields"
     RETRY = "retry"
     ERROR_HANDLER = "error_handler"
     END = "end"

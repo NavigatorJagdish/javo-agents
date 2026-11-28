@@ -68,6 +68,7 @@ type Run = {
   execution_verified: boolean;
   error: string | null;
   message: string;
+  engine?: "javo" | "n8n" | null;
   execution_log: {
     node_id: string;
     event: string;
@@ -76,6 +77,7 @@ type Run = {
   }[];
 };
 const supported = new Set(["trigger", "ai_prompt", "delay", "condition", "approval", "end", "content_analyzer", "social_connection"]);
+const n8nKinds = ["trigger", "n8n_fields", "condition", "delay", "end"];
 const kinds = [
   "trigger",
   "ai_prompt",
@@ -100,6 +102,7 @@ const inputClass =
 const nodeTitles: Record<string, string> = {
   content_analyzer: 'suggest posting time',
   social_connection: 'check social connection',
+  n8n_fields: 'edit fields',
 };
 const title = (kind: string) => nodeTitles[kind] ?? kind.replaceAll('_', ' ');
 function message(error: unknown) {
@@ -146,7 +149,7 @@ function FlowNode({ data, selected }: NodeProps<GraphNode>) {
         {data.entry ? " · Start" : ""}
       </p>
       <p className="font-semibold break-words">{data.label}</p>
-      {!supported.has(data.kind) && (
+      {!supported.has(data.kind) && data.kind !== 'n8n_fields' && (
         <p className="text-xs text-amber-600">
           Save only · execution unavailable
         </p>
@@ -168,6 +171,14 @@ export const Workflows: React.FC = () => {
   const [name, setName] = useState("Untitled workflow");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("draft");
+  const [triggerConfig, setTriggerConfig] = useState<Graph["trigger_config"]>(null);
+  const useN8n = triggerConfig?.engine === "n8n";
+  const n8nRunner = useQuery({
+    queryKey: ["workflow-n8n-runner"],
+    queryFn: () => apiRequest<{ready: boolean; version: string}>("/api/workflows/n8n-runner"),
+    enabled: useN8n,
+    retry: false,
+  });
   const [saved, setSaved] = useState<Graph | null>(null);
   const [dirty, setDirty] = useState(false);
   const [offset, setOffset] = useState(0);
@@ -267,6 +278,8 @@ export const Workflows: React.FC = () => {
     setName(graph.name);
     setDescription(graph.description ?? "");
     setStatus(graph.status);
+    setTriggerConfig(graph.trigger_config);
+    if (graph.trigger_config?.engine === "n8n") setTrigger("{}");
     setSelectedSaved(graph.id);
     setNodes(
       graph.nodes.map((node) => ({
@@ -313,6 +326,7 @@ export const Workflows: React.FC = () => {
     setName("Untitled workflow");
     setDescription("");
     setStatus("draft");
+    setTriggerConfig(null);
     setNodes([]);
     setEdges([]);
     setConfigs({});
@@ -323,8 +337,9 @@ export const Workflows: React.FC = () => {
     setNotice("");
   }
   function add(kind: string) {
-    if (nodes.length >= 64) {
-      setError("A workflow supports up to64 nodes.");
+    const maxNodes = useN8n ? 20 : 64;
+    if (nodes.length >= maxNodes) {
+      setError(`A workflow supports up to ${maxNodes} nodes.`);
       return;
     }
     const id = crypto.randomUUID();
@@ -337,8 +352,10 @@ export const Workflows: React.FC = () => {
           }
         : kind === "delay"
           ? { seconds: 1 }
+          : kind === "n8n_fields"
+            ? { fields: { title: "Local draft" } }
           : kind === 'condition'
-            ? {source:'input',field:'generate',operator:'equals',value:true}
+            ? {source:'input',field:useN8n?'approved':'generate',operator:'equals',value:true}
           : kind === 'content_analyzer'
             ? {operation:'suggest_slot'}
           : kind === 'approval'
@@ -482,6 +499,7 @@ export const Workflows: React.FC = () => {
     setDirty(true);
   }
   function conditionalTemplate() {
+    blank();
     const ids=Array.from({length:5},()=>crypto.randomUUID());
     const specs=[
       {kind:'trigger',label:'Manual start',config:{}},
@@ -496,6 +514,34 @@ export const Workflows: React.FC = () => {
     setEdges(connections.map(([from,to,condition])=>({id:crypto.randomUUID(),source:ids[from],target:ids[to],label:condition??undefined,data:{condition}})));
     setConfigs(Object.fromEntries(specs.map((spec,i)=>[ids[i],JSON.stringify(spec.config,null,2)])));
     setTrigger(JSON.stringify({generate:true,brief:'Use only these supplied verified facts.'},null,2));setSelected(ids[1]);setDirty(true);setError('');setNotice('');
+  }
+  function n8nTemplate() {
+    blank();
+    setTriggerConfig({engine: "n8n"});
+    setName("n8n draft routing");
+    setDescription("Set fields and check a condition before returning the saved result.");
+    setTrigger("{}");
+    const specs = [
+      {kind: "trigger", label: "Manual start", config: {}},
+      {kind: "n8n_fields", label: "Set draft fields", config: {fields: {approved: true, title: "Local draft"}}},
+      {kind: "condition", label: "Approved field is true", config: {source: "input", field: "approved", operator: "equals", value: true}},
+      {kind: "n8n_fields", label: "Mark ready for review", config: {fields: {stage: "Ready for review"}}},
+      {kind: "n8n_fields", label: "Mark held for edits", config: {fields: {stage: "Held for edits"}}},
+      {kind: "end", label: "End", config: {}},
+    ];
+    const ids = specs.map(() => crypto.randomUUID());
+    setNodes(specs.map((spec, index) => ({
+      id: ids[index], type: "workflow",
+      position: {x: 30 + (index === 4 ? 3 : index === 5 ? 4 : index) * 240, y: index === 4 ? 260 : 90},
+      data: {...spec, entry:index === 0},
+    })));
+    const links: [number, number, string|null][] = [[0,1,null],[1,2,null],[2,3,"true"],[2,4,"false"],[3,5,null],[4,5,null]];
+    setEdges(links.map(([from,to,condition]) => ({
+      id: crypto.randomUUID(), source: ids[from], target: ids[to], label: condition ?? undefined, data: {condition},
+    })));
+    setConfigs(Object.fromEntries(specs.map((spec, index) => [ids[index], JSON.stringify(spec.config, null, 2)])));
+    setSelected(ids[1]);
+    setDirty(true);
   }
   function connect(connection: Connection) {
     const from = connection.source,
@@ -530,7 +576,7 @@ export const Workflows: React.FC = () => {
       name,
       description: description || null,
       status,
-      trigger_config: saved?.trigger_config ?? null,
+      trigger_config: triggerConfig,
       viewport: saved?.viewport ?? null,
       nodes: nodes.map((node) => {
         let config: unknown;
@@ -676,6 +722,7 @@ export const Workflows: React.FC = () => {
           Use caption draft template
         </Button>
         <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>specialistTemplate(true))}>Use image and video briefs</Button>
+        <Button variant="secondary" disabled={busy} onClick={() => guard(n8nTemplate)}>New n8n workflow</Button>
       </div>
       <details className="rounded-lg border border-[#dce2dd] p-3 dark:border-white/10">
         <summary className="cursor-pointer font-medium">More workflow templates</summary>
@@ -688,6 +735,12 @@ export const Workflows: React.FC = () => {
           <Button variant="secondary" disabled={busy} onClick={()=>guard(()=>scheduleTemplate(true))}>Use social connection check</Button>
         </div>
       </details>
+      {useN8n && <p role="status" className="text-sm">
+        {n8nRunner.data?.ready ? `Local n8n ${n8nRunner.data.version} runner ready` :
+          n8nRunner.isPending ? "Checking the local n8n runner…" :
+          "Local n8n runner unavailable. Configure the reviewed installation and restart Javo."}
+        {!n8nRunner.isPending && !n8nRunner.data?.ready && <Button size="sm" variant="ghost" onClick={() => void n8nRunner.refetch()}>Check again</Button>}
+      </p>}
       <details className="rounded-xl border p-3">
         <summary className="cursor-pointer font-medium">External n8n nodes and templates</summary>
         <div className="mt-3"><N8nWorkflowTemplates /></div>
@@ -828,7 +881,7 @@ export const Workflows: React.FC = () => {
               <Button
                 variant="secondary"
                 disabled={
-                  busy || dirty || !saved?.execution_available || active
+                  busy || dirty || !saved?.execution_available || active || (useN8n && !n8nRunner.data?.ready)
                 }
                 onClick={() => {
                   run.reset();
@@ -871,16 +924,15 @@ export const Workflows: React.FC = () => {
           : 'Drag a node’s right handle to the next node’s left handle, or choose source and target in Connections. A Condition needs one true and one false path.'}
       </p>
       <div className="flex flex-wrap gap-2">
-        {kinds
-          .filter((kind) => supported.has(kind))
+        {(useN8n ? n8nKinds : kinds.filter((kind) => supported.has(kind)))
           .map((kind) => (
             <Button
               key={kind}
               size="sm"
               variant="secondary"
-              disabled={busy || nodes.length >= 64}
+              disabled={busy || nodes.length >= (useN8n ? 20 : 64)}
               onClick={() => add(kind)}
-            >{`Add ${title(kind)}${supported.has(kind) ? "" : " (save only)"}`}</Button>
+            >{`Add ${title(kind)}`}</Button>
           ))}
       </div>
       <div
@@ -1022,12 +1074,15 @@ export const Workflows: React.FC = () => {
                     }}
                   />
                 </Field>
-                <p className="text-xs text-slate-500">
+                {useN8n ? <p className="text-xs text-slate-500">
+                  Edit Fields uses a fields object with simple names and literal text, numbers or booleans.
+                  Conditions compare a current field with equals or not_equals. Delays accept seconds from 0 to 30.
+                </p> : <p className="text-xs text-slate-500">
                   AI Prompt: instruction, provider and optional specialist. Output limit: 1–1024 tokens.
                   Delay: seconds (0–30). Trigger/End: empty object. Do not put
                   credentials in graph configuration.
                   Conditions read bounded input fields or previous output using equals, not_equals, contains or exists. Approval requires review instructions.
-                </p>
+                </p>}
                 <Button
                   variant="danger"
                   size="sm"
@@ -1279,10 +1334,12 @@ export const Workflows: React.FC = () => {
         title="Review manual run"
       >
         <p className="mb-3 text-sm">
+          {useN8n ? <>Run saved revision {saved?.revision} of {saved?.name} in the local n8n runner?
+            The graph and literal inputs stay on this computer. The result is saved here.</> : <>
           Run saved revision {saved?.revision} of {saved?.name}? This uses its
           fixed graph snapshot, may send the brief to the selected provider and has no
           publishing or other action tools. Earlier saved output may be passed
-          to the next AI node. Results are saved in the local database.
+          to the next AI node. Results are saved in the local database.</>}
         </p>
         {needsAccount && <div className="mb-3 space-y-2">
           <Field label="Fill social account from saved accounts">

@@ -32,10 +32,10 @@ from app.models.workflow import (
     NodeType,
     WorkflowNodeReview,
 )
-from app.services.workflow_graphs import bounded_json, execution_plan, fingerprint, condition_result
+from app.services.workflow_graphs import bounded_json, execution_plan, fingerprint, condition_result, workflow_engine, n8n_fields
 from app.services.workflow_reviews import ReviewWait, at_gate, completed_events
 
-from app.services import specialist_drafts
+from app.services import n8n_workflows, specialist_drafts
 
 logger = logging.getLogger(__name__)
 AUTHORIZATION = {
@@ -71,6 +71,7 @@ def saved_run(row):
 
 def run_response(row):
     value = saved_run(row)
+    engine = workflow_engine(value["definition"]) if value else None
 
     def utc_date(date):
         return date.replace(tzinfo=timezone.utc) if date and date.tzinfo is None else date
@@ -80,6 +81,7 @@ def run_response(row):
         "workflow_id": row.workflow_id,
         "status": row.status.value,
         "execution_verified": value is not None,
+        "engine": engine,
         "revision": value["revision"] if value else None,
         "fingerprint": value["fingerprint"] if value else None,
         "created_at": value.get("queued_at") if value else row.started_at,
@@ -89,7 +91,9 @@ def run_response(row):
         "current_node_id": row.current_node_id,
         "execution_log": row.execution_log if value else [],
         "error": row.error,
-        "message": "Actual text execution receipt; no tools or social action was performed"
+        "message": "Local n8n execution receipt"
+        if engine == "n8n"
+        else "Actual text execution receipt; no tools or social action was performed"
         if value
         else "Legacy or invalid receipt is not verified evidence of workflow execution",
     }
@@ -100,6 +104,14 @@ async def enqueue(session, workflow, definition, revision, input_data, *, commit
         raise HTTPException(409, "Runtime is emergency stopped; review and explicitly resume first")
     if revision < 1:
         raise HTTPException(409, "Save and review this legacy definition before running")
+    engine = workflow_engine(definition)
+    if engine == "n8n":
+        if not n8n_workflows.reviewed_cli():
+            raise HTTPException(409, "Configure the reviewed local n8n runner before running")
+        try:
+            n8n_fields(input_data, allow_empty=True)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
     count = await session.scalar(
         select(func.count())
         .select_from(Run)
@@ -150,7 +162,7 @@ async def enqueue(session, workflow, definition, revision, input_data, *, commit
             action=AuditAction.EXECUTE,
             resource_type="workflow_execution",
             resource_id=run.id,
-            description="Owner queued a reviewed manual text workflow",
+            description="Owner queued a reviewed manual workflow using " + engine,
         )
     )
     if commit:
@@ -319,6 +331,16 @@ class WorkflowWorker:
 
     async def _invoke(self, run_id, value):
         plan = execution_plan(value["definition"])
+        if workflow_engine(value["definition"]) == "n8n":
+            await self._checkpoint(run_id, value, node=plan[0])
+            try:
+                steps = await n8n_workflows.run(value["definition"], plan, value["input"])
+            except (ValueError, OSError, RuntimeError, TimeoutError, LookupError, AttributeError, TypeError):
+                raise HTTPException(502, "Local n8n did not return a verified result. Check the installation, inputs and available memory.") from None
+            nodes = {node.id: node for node in plan}
+            for node_id, output in steps.items():
+                await self._checkpoint(run_id, value, node=nodes[node_id], output=output)
+            return
         nodes = {node.id: node for node in plan}
         outgoing = {node.id: [] for node in plan}
         for edge in value["definition"]["edges"]:
@@ -482,7 +504,8 @@ class WorkflowWorker:
             self._operation = asyncio.create_task(
                 get_resource_manager().submit_task("workflow-" + key, admitted)
             )
-            await asyncio.wait_for(self._operation, timeout=180)
+            timeout = n8n_workflows.RUN_TIMEOUT if workflow_engine(value["definition"]) == "n8n" else 180
+            await asyncio.wait_for(self._operation, timeout=timeout)
             await self._finish(key, State.COMPLETED)
         except asyncio.CancelledError:
             await self._finish(key, State.CANCELLED, "Execution cancelled or runtime shutting down")

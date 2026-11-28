@@ -10,13 +10,13 @@ import sys
 import tempfile
 import wave
 import re
-import signal
 from uuid import uuid4
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.config import get_settings
+from app.core.local_process import stop_local_process
 from app.core.provider_store import ProviderVault, VaultUnavailable
 from app.core.resource_manager import get_resource_manager, WorkAdmissionRefused
 from app.services.prosody import PROFILES
@@ -156,31 +156,8 @@ async def run_worker(value):
             raise RuntimeError('Local speech model failed')
         return json.loads(output)
     finally:
-        cleanup = asyncio.create_task(_stop_worker(process))
+        cleanup = asyncio.create_task(stop_local_process(process))
         await asyncio.shield(cleanup)
-
-
-async def _stop_worker(process):
-    if process.returncode is None:
-        pid = getattr(process, 'pid', None)
-        if sys.platform == 'win32' and pid:
-            # A Windows venv launcher can have an interpreter child. Killing
-            # only its wrapper leaves inference running with open pipe handles.
-            executable = str(Path(os.environ.get('SystemRoot', 'C:/Windows'))/'System32/taskkill.exe')
-            killer = await asyncio.create_subprocess_exec(executable, '/PID', str(pid), '/T', '/F',
-                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, creationflags=0x08000000)
-            await asyncio.wait_for(killer.wait(), 5)
-        elif pid and sys.platform != 'win32':
-            try:
-                if os.getpgid(pid) == pid:
-                    os.killpg(pid, signal.SIGKILL)
-                else:
-                    process.kill()
-            except ProcessLookupError:
-                pass
-        else:
-            process.kill()
-    await asyncio.wait_for(process.wait(), 5)
 
 
 async def synthesize(text, voice, speed, effect, emotion='neutral', emotion_strength=0.6):

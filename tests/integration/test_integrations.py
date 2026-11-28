@@ -175,9 +175,45 @@ def test_all_native_node_definitions_and_templates_are_truthful(owner_runtime):
     create, _ = owner_runtime
     with create() as client:
         nodes = client.get('/api/workflows/node-types').json()
-        assert len(nodes) == 17
+        assert len(nodes) == 18
         assert {n['node_type'] for n in nodes if n['execution_available']} == {'trigger', 'ai_prompt', 'delay', 'condition', 'approval', 'end', 'content_analyzer', 'social_connection'}
+        assert {n['node_type'] for n in nodes if n['available_in_n8n']} == {'trigger', 'n8n_fields', 'delay', 'condition', 'end'}
         for template in client.get('/api/workflows/templates').json():
             created = client.post('/api/workflows/', json=template)
             assert created.status_code == 201, created.text
             assert created.json()['execution_available'] and created.json()['revision'] == 1
+
+
+def test_n8n_runner_requires_configuration_and_literal_workflow_data(owner_runtime, monkeypatch):
+    from app.services import n8n_workflows
+
+    create, _ = owner_runtime
+    monkeypatch.setattr(n8n_workflows, 'reviewed_cli', lambda: None)
+    with create() as client:
+        start, fields, end = (str(uuid4()) for _ in range(3))
+        body = {
+            'name': 'Native n8n starter', 'trigger_config': {'engine': 'n8n'},
+            'nodes': [
+                {'id': start, 'node_type': 'trigger', 'label': 'Start', 'is_entry_point': True},
+                {'id': fields, 'node_type': 'n8n_fields', 'label': 'Set fields', 'config': {'fields': {'title': 'Draft'}}},
+                {'id': end, 'node_type': 'end', 'label': 'End'},
+            ],
+            'edges': [
+                {'source_node_id': start, 'target_node_id': fields},
+                {'source_node_id': fields, 'target_node_id': end},
+            ],
+        }
+        assert client.get('/api/workflows/n8n-runner').json()['ready'] is False
+        response = client.post('/api/workflows/', json=body)
+        assert response.status_code == 201, response.text
+        graph = response.json()
+        assert graph['execution_available']
+        request = {'expected_revision': graph['revision'], 'fingerprint': graph['fingerprint'], 'trigger_data': {}}
+        assert client.post('/api/workflows/'+graph['id']+'/execute', json=request).status_code == 409
+        assert client.get('/api/workflows/'+graph['id']+'/executions').json() == []
+        body['nodes'][1]['config']['fields']['title'] = '={{ "not a literal" }}'
+        updated = client.put('/api/workflows/'+graph['id'], json={**body, 'expected_revision': graph['revision']})
+        assert updated.status_code == 200, updated.text
+        invalid = updated.json()
+        assert invalid['execution_available'] is False
+        assert 'without expressions' in invalid['validation_errors'][0]

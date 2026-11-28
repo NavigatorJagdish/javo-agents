@@ -29,7 +29,7 @@ def clean_environment():
 
 
 @contextmanager
-def isolated_runtime():
+def isolated_runtime(*, n8n_install=None, n8n_node=None):
     with tempfile.TemporaryDirectory(prefix='javo-acceptance-') as folder:
         data = Path(folder)
         with socket.socket() as sock:
@@ -45,6 +45,8 @@ def isolated_runtime():
             'USAGE_LEDGER_PATH': str(data/'usage.sqlite'), 'ACCOUNT_CREDENTIALS_DIR': str(data/'accounts')}
         values.update({key: str(data/key.lower()) for key in ['CONTENT_ROOT', 'UPLOAD_DIR', 'BACKUP_DIR', 'THUMBNAIL_DIR']})
         env.update({'JAVO_'+key: value for key, value in values.items()})
+        if n8n_install and n8n_node:
+            env.update(JAVO_N8N_INSTALL_DIR=str(n8n_install), JAVO_N8N_NODE_EXECUTABLE=str(n8n_node))
         runtime_exe = os.environ.get('JAVO_RUNTIME_EXE')
         command = [str(Path(runtime_exe).resolve()), '--port', str(port)] if runtime_exe else [sys.executable, '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', str(port)]
         opener = build_opener(ProxyHandler({}))

@@ -165,6 +165,29 @@ def snapshot(workflow):
 
 
 SUPPORTED_NODES = {"trigger", "ai_prompt", "delay", "condition", "approval", "end", "content_analyzer", "social_connection"}
+N8N_NODES = {"trigger", "n8n_fields", "delay", "condition", "end"}
+
+
+def workflow_engine(definition):
+    return "n8n" if (definition.get("trigger_config") or {}).get("engine") == "n8n" else "javo"
+
+
+def n8n_fields(fields, *, allow_empty=False, max_fields=12):
+    """Validate flat literal data before creating an external engine document."""
+    if not isinstance(fields, dict) or not (0 if allow_empty else 1) <= len(fields) <= max_fields:
+        raise ValueError("Use up to 12 named literal fields in n8n")
+    for key, value in fields.items():
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,39}", key) or key.lower() in {"constructor", "prototype"}:
+            raise ValueError("Use simple n8n field names starting with a letter")
+        if type(value) is str:
+            if len(value) > 1000 or value.lstrip().startswith("=") or "{{" in value or "}}" in value:
+                raise ValueError("Use literal n8n text up to 1000 characters without expressions")
+        elif type(value) in (int, float):
+            if not -1_000_000_000_000 <= value <= 1_000_000_000_000:
+                raise ValueError("An n8n numeric field exceeds its allowed range")
+        elif type(value) is not bool:
+            raise ValueError("n8n fields accept text, numbers and true or false")
+    bounded_json(fields, 8192)
 
 
 class Condition(Input):
@@ -300,7 +323,11 @@ def execution_plan(definition):
         raise ValueError("Only a saved draft can be manually run in this build")
     if not graph.nodes:
         raise ValueError("Add a manual Trigger and End before running")
-    if any(n.node_type.value not in SUPPORTED_NODES for n in graph.nodes):
+    engine = workflow_engine(definition)
+    if engine == "n8n" and len(graph.nodes) > 20:
+        raise ValueError("An n8n workflow supports up to 20 nodes")
+    kinds = N8N_NODES if engine == "n8n" else SUPPORTED_NODES
+    if any(n.node_type.value not in kinds for n in graph.nodes):
         raise ValueError("This graph contains nodes whose execution is not available")
     entries = [n for n in graph.nodes if n.is_entry_point]
     if len(entries) != 1 or entries[0].node_type != NodeType.TRIGGER:
@@ -373,7 +400,15 @@ def execution_plan(definition):
             if type(tokens) is not int or not 1 <= tokens <= 1024:
                 raise ValueError("AI Prompt token limit must be between1 and1024")
         elif node.node_type == NodeType.CONDITION:
-            Condition.model_validate(config)
+            condition = Condition.model_validate(config)
+            if engine == "n8n":
+                if condition.source != "input" or condition.operator not in {"equals", "not_equals"}:
+                    raise ValueError("n8n conditions compare a current field with equals or not_equals")
+                n8n_fields({condition.field: condition.value})
+        elif node.node_type == NodeType.N8N_FIELDS:
+            if set(config) != {"fields"}:
+                raise ValueError("Edit Fields needs a fields object")
+            n8n_fields(config["fields"])
         elif node.node_type == NodeType.SOCIAL_CONNECTION:
             if config:
                 raise ValueError("Check social connection uses the run's account_id and an empty configuration")

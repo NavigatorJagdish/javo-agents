@@ -214,7 +214,7 @@ async def get_execution(exec_id: str, session=Depends(get_session)):
 @router.get("/node-types")
 async def node_types():
     from app.models.workflow import NodeType
-    from app.services.workflow_graphs import SUPPORTED_NODES
+    from app.services.workflow_graphs import N8N_NODES, SUPPORTED_NODES
 
     defaults = {
         "trigger": {},
@@ -225,6 +225,7 @@ async def node_types():
             "max_tokens": 256,
         },
         "delay": {"seconds": 1},
+        "n8n_fields": {"fields": {"title": "Local draft"}},
         "content_analyzer": {"operation": "suggest_slot"},
         "schedule": {"cron": "0 9 * * *", "timezone": "Asia/Kolkata"},
         "condition": {"source": "input", "field": "generate", "operator": "equals", "value": True},
@@ -238,12 +239,22 @@ async def node_types():
             "execution_available": kind.value in SUPPORTED_NODES,
             "default_config": defaults.get(kind.value, {}),
             "owner_review_required": True,
+            "available_in_n8n": kind.value in N8N_NODES,
             "message": "Supported manual workflow node"
             if kind.value in SUPPORTED_NODES
+            else "Edit typed fields in a local n8n workflow"
+            if kind.value == "n8n_fields"
             else "Planning node only in the native executor. Use a separately configured reviewed n8n path where supported; this node is never silently executed.",
         }
         for kind in NodeType
     ]
+
+
+@router.get("/n8n-runner")
+async def n8n_runner():
+    from app.services.n8n_workflows import N8N_VERSION, reviewed_cli
+
+    return {"ready": reviewed_cli() is not None, "version": N8N_VERSION}
 
 
 @router.get("/templates")

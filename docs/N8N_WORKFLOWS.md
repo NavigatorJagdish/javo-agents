@@ -1,5 +1,32 @@
 # Reviewed n8n and native workflow setup
 
+## Build and run from Javo
+
+Use **Workflows → New n8n workflow** to create a manual graph in Javo. The
+starter routes a draft through Edit Fields and a condition. Edit its fields or
+add and connect a Manual Trigger, Edit Fields, Condition, Delay, or End.
+
+Save the workflow, choose **Review manual run**, check the saved revision and
+optional trigger data, then choose **Confirm manual run**. The local n8n CLI
+executes the graph in a temporary instance profile. Read the result and
+executed steps under **Execution receipts** on the same page.
+
+Edit Fields accepts up to 12 simple field names with literal text, finite
+numbers or booleans. The optional trigger input uses the same format. Conditions
+compare a current field using `equals` or `not_equals`. All delays together
+are limited to 30 seconds. The production worker accepts manual, data-only
+graphs of up to 20 nodes and caps their returned payload. Automated triggers
+and external action nodes are outside this local editor’s supported set.
+
+Configure the existing separate installation using the runtime's environment
+variables `JAVO_N8N_INSTALL_DIR` and `JAVO_N8N_NODE_EXECUTABLE`. The runtime
+checks the pinned n8n installation, dependency-audit report and native
+provenance before offering runs. It uses the existing Javo workflow queue and
+cancel/stop controls. A login in the separate n8n editor is optional for this
+execution path, which uses a temporary profile without owner credentials.
+
+## Send a workflow to Javo from the external n8n editor
+
 Download the original inactive JSON templates from **Automation → n8n workflow templates** or **Workflows → External n8n nodes and templates**. n8n remains a separately operated
 external service; it is not a Javo dependency or bundled MIT component.
 The bridge submits a proposal against an exact saved Javo revision. Check the
@@ -45,7 +72,7 @@ python scripts/build-n8n-templates.py
 node scripts/verify-n8n-templates.cjs
 ```
 
-Native Javo exposes 17 node definitions with honest execution availability through
+Javo exposes 18 node definitions with execution availability through
 `/api/workflows/node-types`. Trigger, AI Prompt, Delay, Condition, Approval,
 Suggest posting time, Check social connection, and End execute today. Native conditions choose one safe data-only branch;
 approval gates save the actual draft and release the worker until owner review.
