@@ -1,4 +1,5 @@
 import { N8nWorkflowTemplates, useOfficialAccounts } from '../components/WorkflowConnections';
+import { N8nScheduleEditor } from '../components/N8nSchedules';
 import { useAgentsQuery } from '../api/hooks';
 import { StudioDraftActions } from '../components/StudioDraftActions';
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -69,6 +70,7 @@ type Run = {
   error: string | null;
   message: string;
   engine?: "javo" | "n8n" | null;
+  trigger?: "manual" | "schedule";
   execution_log: {
     node_id: string;
     event: string;
@@ -175,8 +177,9 @@ export const Workflows: React.FC = () => {
   const useN8n = triggerConfig?.engine === "n8n";
   const n8nRunner = useQuery({
     queryKey: ["workflow-n8n-runner"],
-    queryFn: () => apiRequest<{ready: boolean; version: string}>("/api/workflows/n8n-runner"),
+    queryFn: () => apiRequest<{ready: boolean; version: string; resource_profile: string; can_start: boolean; admission_reason: string}>("/api/workflows/n8n-runner"),
     enabled: useN8n,
+    refetchInterval: useN8n ? 15000 : false,
     retry: false,
   });
   const [saved, setSaved] = useState<Graph | null>(null);
@@ -624,6 +627,7 @@ export const Workflows: React.FC = () => {
         `Saved revision ${graph.revision}. No automatic trigger was enabled.`,
       );
       void qc.invalidateQueries({ queryKey: ["workflow-definitions"] });
+      if (graph.trigger_config?.engine === "n8n") void qc.invalidateQueries({ queryKey: ["n8n-schedules"] });
     },
   });
   const operation = useMutation({
@@ -739,6 +743,8 @@ export const Workflows: React.FC = () => {
         {n8nRunner.data?.ready ? `Local n8n ${n8nRunner.data.version} runner ready` :
           n8nRunner.isPending ? "Checking the local n8n runner…" :
           "Local n8n runner unavailable. Configure the reviewed installation and restart Javo."}
+        {n8nRunner.data?.ready && <> · {n8nRunner.data.resource_profile === 'low' ? 'Lightweight' : n8nRunner.data.resource_profile} · One run at a time
+          {!n8nRunner.data.can_start && <> · {n8nRunner.data.admission_reason}</>}</>}
         {!n8nRunner.isPending && !n8nRunner.data?.ready && <Button size="sm" variant="ghost" onClick={() => void n8nRunner.refetch()}>Check again</Button>}
       </p>}
       <details className="rounded-xl border p-3">
@@ -1257,6 +1263,7 @@ export const Workflows: React.FC = () => {
           </div>
         </Card>
       )}
+      {saved && useN8n && <N8nScheduleEditor key={saved.id} workflow={saved} runnerReady={!!n8nRunner.data?.ready} dirty={dirty} />}
       <Card>
         <h2 className="text-lg font-semibold">Execution receipts</h2>
         <p className="my-2 text-sm">
@@ -1282,6 +1289,7 @@ export const Workflows: React.FC = () => {
             </p>
             <p className="text-xs break-all">{item.id}</p>
             <p className="text-sm">{item.message}</p>
+            {item.trigger === 'schedule' && <p className="text-sm">Triggered by a reviewed schedule</p>}
             {item.error && <p className="text-sm text-red-500">{item.error}</p>}
             {["queued", "running", "waiting_approval"].includes(item.status) && (
               <Button

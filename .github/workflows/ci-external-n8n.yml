@@ -1,17 +1,27 @@
 name: External n8n reviewed workflow acceptance
 
 on:
+  push:
+    branches: [rebuild/runtime-foundation]
+    paths:
+      - '.github/workflows/ci-external-n8n.yml'
+      - 'scripts/prepare-n8n-local-runner.py'
+      - 'scripts/verify-n8n-schedule.py'
+      - 'services/local-runtime/app/services/n8n_*.py'
   pull_request:
     paths:
       - '.github/workflows/ci-external-n8n.yml'
       - 'integrations/n8n-*.json'
       - 'scripts/prepare-n8n-acceptance.py'
+      - 'scripts/prepare-n8n-local-runner.py'
       - 'scripts/verify-n8n-engine.py'
+      - 'scripts/verify-n8n-schedule.py'
       - 'scripts/verification_runtime.py'
       - 'services/local-runtime/requirements.txt'
       - 'services/local-runtime/app/api/routes/integrations.py'
       - 'services/local-runtime/app/api/routes/workflows.py'
       - 'services/local-runtime/app/services/integrations.py'
+      - 'services/local-runtime/app/services/n8n_*.py'
       - 'services/local-runtime/app/services/workflow_jobs.py'
   workflow_dispatch:
 
@@ -42,6 +52,10 @@ jobs:
         run: python scripts/prepare-n8n-acceptance.py --prefix "$RUNNER_TEMP/javo-external-n8n"
       - name: Execute original template approve and reject paths
         run: python scripts/verify-n8n-engine.py --node "$(command -v node)" --n8n-root "$RUNNER_TEMP/javo-external-n8n"
+      - name: Prepare empty runner database
+        run: python scripts/prepare-n8n-local-runner.py --node "$(command -v node)" --n8n-root "$RUNNER_TEMP/javo-external-n8n"
+      - name: Run a reviewed local n8n schedule
+        run: python scripts/verify-n8n-schedule.py --node "$(command -v node)" --n8n-root "$RUNNER_TEMP/javo-external-n8n"
       - name: Retain external dependency and native provenance reports only
         if: always()
         uses: actions/upload-artifact@v4

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,12 @@ TYPES = {
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 COMMAND_TIMEOUT = 135
 RUN_TIMEOUT = 2 * COMMAND_TIMEOUT + 10
+BOOTSTRAP_LIMIT = 16 * 1024 * 1024
+BOOTSTRAP_NAME = "javo-runner-bootstrap"
+
+
+class CliFailure(RuntimeError):
+    """A sanitized failure for a fixed n8n subprocess operation."""
 
 
 def reviewed_cli():
@@ -163,7 +170,7 @@ def cli_result(output, names, end_ids, condition_ids):
     return stages
 
 
-async def execute_cli(command, env, folder):
+async def execute_cli(command, env, folder, *, timeout=COMMAND_TIMEOUT):
     process = await asyncio.create_subprocess_exec(
         *command, cwd=folder, env=env, stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
@@ -171,32 +178,27 @@ async def execute_cli(command, env, folder):
     )
     try:
         output = bytearray()
-        async with asyncio.timeout(COMMAND_TIMEOUT):
+        async with asyncio.timeout(timeout):
             while chunk := await process.stdout.read(65536):
                 output.extend(chunk)
                 if len(output) > MAX_OUTPUT_BYTES:
                     raise RuntimeError("n8n output limit exceeded")
             if await process.wait():
-                raise RuntimeError("n8n exited with an error")
+                raise CliFailure(f"Local n8n {command[2]} exited with an error")
         return output
+    except TimeoutError:
+        raise CliFailure(f"Local n8n {command[2]} timed out") from None
     finally:
         await asyncio.shield(asyncio.create_task(stop_local_process(process)))
 
 
-async def run(definition, plan, inputs):
-    command = reviewed_cli()
-    if not command:
-        raise RuntimeError("Reviewed n8n installation is unavailable")
-    workflow, names = document(definition, plan, inputs)
+def worker_environment(command, folder):
     allowed = {"SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LANG", "USERPROFILE", "LOCALAPPDATA", "APPDATA"}
     env = {key: val for key, val in os.environ.items() if key.upper() in allowed}
-    with tempfile.TemporaryDirectory(prefix="javo-n8n-run-") as folder:
-        file = Path(folder) / "workflow.json"
-        file.write_text(json.dumps(workflow, allow_nan=False), encoding="utf-8")
-        with socket.socket() as port_probe:
-            port_probe.bind(("127.0.0.1", 0))
-            broker_port = str(port_probe.getsockname()[1])
-        env.update({
+    with socket.socket() as port_probe:
+        port_probe.bind(("127.0.0.1", 0))
+        broker_port = str(port_probe.getsockname()[1])
+    env.update({
             "PATH": str(Path(command[0]).parent), "N8N_USER_FOLDER": folder,
             "N8N_ENCRYPTION_KEY": secrets.token_urlsafe(48),
             "N8N_LISTEN_ADDRESS": "127.0.0.1", "N8N_HOST": "127.0.0.1",
@@ -211,7 +213,45 @@ async def run(definition, plan, inputs):
             "EXECUTIONS_TIMEOUT": "120", "NODES_INCLUDE": json.dumps([
                 "n8n-nodes-base." + kind for kind, _ in TYPES.values()
             ]),
-        })
+    })
+    return env
+
+
+def bootstrap_paths(command):
+    prefix = Path(command[1]).parents[3]
+    return prefix / (BOOTSTRAP_NAME + ".sqlite"), prefix / (BOOTSTRAP_NAME + ".json")
+
+
+def copy_empty_bootstrap(command, folder):
+    seed, metadata = bootstrap_paths(command)
+    if not seed.is_file() and not metadata.is_file():
+        return
+    try:
+        if seed.is_symlink() or metadata.is_symlink() or metadata.stat().st_size > 4096:
+            raise ValueError("Invalid bootstrap paths")
+        stamp = json.loads(metadata.read_bytes())
+        with seed.open("rb") as source:
+            data = source.read(BOOTSTRAP_LIMIT + 1)
+        if (stamp.get("version") != N8N_VERSION or len(data) > BOOTSTRAP_LIMIT
+                or hashlib.sha256(data).hexdigest() != stamp.get("sha256")):
+            raise ValueError("Invalid bootstrap digest")
+        target = Path(folder) / ".n8n"
+        target.mkdir()
+        (target / "database.sqlite").write_bytes(data)
+    except (OSError, ValueError, AttributeError):
+        raise CliFailure("Local n8n bootstrap failed integrity verification") from None
+
+
+async def run(definition, plan, inputs):
+    command = reviewed_cli()
+    if not command:
+        raise RuntimeError("Reviewed n8n installation is unavailable")
+    workflow, names = document(definition, plan, inputs)
+    with tempfile.TemporaryDirectory(prefix="javo-n8n-run-") as folder:
+        file = Path(folder) / "workflow.json"
+        file.write_text(json.dumps(workflow, allow_nan=False), encoding="utf-8")
+        env = worker_environment(command, folder)
+        copy_empty_bootstrap(command, folder)
         await execute_cli([*command, "import:workflow", "--input=" + str(file)], env, folder)
         output = await execute_cli([*command, "execute", "--id=" + workflow["id"], "--rawOutput"], env, folder)
         return cli_result(

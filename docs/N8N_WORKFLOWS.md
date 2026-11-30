@@ -14,9 +14,9 @@ executed steps under **Execution receipts** on the same page.
 Edit Fields accepts up to 12 simple field names with literal text, finite
 numbers or booleans. The optional trigger input uses the same format. Conditions
 compare a current field using `equals` or `not_equals`. All delays together
-are limited to 30 seconds. The production worker accepts manual, data-only
-graphs of up to 20 nodes and caps their returned payload. Automated triggers
-and external action nodes are outside this local editor’s supported set.
+are limited to 30 seconds. The production worker accepts data-only graphs of
+up to 20 nodes and caps their returned payload. The same graph types
+support manual runs and the reviewed local schedule below.
 
 Configure the existing separate installation using the runtime's environment
 variables `JAVO_N8N_INSTALL_DIR` and `JAVO_N8N_NODE_EXECUTABLE`. The runtime
@@ -24,6 +24,28 @@ checks the pinned n8n installation, dependency-audit report and native
 provenance before offering runs. It uses the existing Javo workflow queue and
 cancel/stop controls. A login in the separate n8n editor is optional for this
 execution path, which uses a temporary profile without owner credentials.
+For a reviewed installation with slow cold starts, run
+`python scripts/prepare-n8n-local-runner.py --n8n-root <external-directory> --node <node-executable>`.
+It prepares a checksum-verified empty database. Each run copies it into its
+own temporary profile. The existing editor database is kept separate.
+
+### Schedule a local n8n graph
+
+1. Save a runnable n8n graph and open **Schedule this n8n workflow**.
+2. Set the first local date and time, then choose once, every 24 hours, or every 7 days. Repeats use elapsed time, so a daylight-saving change can shift the displayed local time.
+3. Enter literal scheduled inputs, select **Review schedule**, then **Arm reviewed schedule**.
+4. Keep Javo open and automation resumed. Check **Automation → Local n8n schedules** and **Workflows → Execution receipts**.
+
+The lightweight scheduler starts an n8n process only when the Javo queue
+admits an occurrence. It admits one n8n run at a time under the existing
+CPU, RAM and stop controls. Each occurrence is queued at most once in
+the same database transaction as its schedule update. The run uses the
+reviewed saved revision and scheduled inputs. Missed occurrences beyond
+two minutes are held for review. Edits, restores and disarming invalidate
+the old approval for queued work. Use **Cancel run** for an active run.
+
+This scheduler handles manual-style data graphs. The separate n8n editor
+and the reviewed social publishing timers retain their own controls.
 
 ## Send a workflow to Javo from the external n8n editor
 
@@ -65,6 +87,8 @@ The scheduled trigger stays disabled pending separate operator review. Reads are
 limited to the first 20 saved workflow summaries. Choose a listed workflow.
 
 The smaller `integrations/n8n-read-status.json` performs a manual read only.
+The [62-item workflow registry](../integrations/n8n-workflow-registry.json)
+tracks product requirements and linked partial paths.
 Regenerate and check the reviewed template from the repository root:
 
 ```powershell
@@ -100,6 +124,8 @@ SHA-256 checks apply.
 scoped client credential and isolated Javo profile. It exercises actual approval,
 bounded status polling, result verification and rejection without dispatch. It
 uses no owner credentials, live social/email action, cloud model or paid service.
+The same job prepares an empty runner database and runs `scripts/verify-n8n-schedule.py`
+to verify one scheduled execution under the runner host's normal resource admission.
 A green engine check covers the reviewed paths on the tested machine. Run one
 heavy external tool at a time on an 8 GB laptop. Keep the editor on localhost
 and reserve workflow editing for trusted users.

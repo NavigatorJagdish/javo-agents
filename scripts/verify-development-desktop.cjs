@@ -11,7 +11,8 @@ const path = require('node:path');
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('JAVO_') && name !== 'ELECTRON_RUN_AS_NODE'));
   const n8nSettings = {};
   const testN8n = process.env.JAVO_VERIFY_N8N === '1';
-  if (testN8n) {
+  const testSchedule = process.env.JAVO_VERIFY_N8N_SCHEDULE === '1';
+  if (testN8n || testSchedule) {
     for (const key of ['JAVO_N8N_INSTALL_DIR', 'JAVO_N8N_NODE_EXECUTABLE']) {
       assert(path.isAbsolute(process.env[key] || ''), `Provide an absolute ${key} for local n8n acceptance`);
       n8nSettings[key] = process.env[key];
@@ -42,7 +43,7 @@ const path = require('node:path');
     await page.getByRole('button',{name:'Workflows',exact:true}).click();
     await page.getByRole('heading',{name:'Workflows',exact:true}).waitFor();
     await page.getByRole('button',{name:'Use caption draft template',exact:true}).waitFor();
-    if (testN8n) {
+    if (testN8n || testSchedule) {
       await page.getByRole('button', {name:'New n8n workflow',exact:true}).click();
       await page.getByText(/Local n8n .* runner ready/).waitFor();
       await page.getByLabel('Workflow name', {exact:true}).fill('Desktop n8n acceptance');
@@ -51,6 +52,29 @@ const path = require('node:path');
       }));
       await page.getByRole('button', {name:'Save workflow',exact:true}).click();
       await page.getByText('Saved revision 1', {exact:true}).waitFor();
+    }
+    if (testSchedule) {
+      const first = new Date(Date.now() + 3600000);
+      const local = new Date(first.getTime() - first.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      await page.getByLabel('First run (local time)', {exact:true}).fill(local);
+      await page.getByLabel('Scheduled inputs (JSON)', {exact:true}).fill('{"channel":"desktop schedule"}');
+      await page.getByRole('button', {name:'Review schedule',exact:true}).click();
+      await page.getByRole('heading', {name:'Review n8n schedule',exact:true}).waitFor();
+      await page.getByRole('button', {name:'Arm reviewed schedule',exact:true}).click();
+      await page.getByText('Armed · Revision 1 · Once', {exact:true}).waitFor();
+      await page.getByRole('button', {name:'Disarm schedule',exact:true}).click();
+      await page.getByText('Disarmed · Revision 1 · Once', {exact:true}).waitFor();
+      await page.getByRole('button', {name:'Automation',exact:true}).click();
+      await page.getByRole('heading', {name:'Local n8n schedules',exact:true}).waitFor();
+      await page.getByText('Disarmed · Revision 1 · Once', {exact:true}).waitFor();
+      console.log('DEVELOPMENT_ELECTRON_N8N_SCHEDULE_REVIEW_DISARM_OK');
+    }
+    if (testN8n) {
+      if (testSchedule) {
+        await page.getByRole('button', {name:'Workflows',exact:true}).click();
+        await page.getByLabel('Saved workflow', {exact:true}).selectOption({label:'Desktop n8n acceptance · revision 1'});
+        await page.getByRole('button', {name:'Open saved workflow',exact:true}).click();
+      }
       await page.getByRole('button', {name:'Autopilot: OFF',exact:true}).click();
       await page.getByRole('button', {name:'Review manual run',exact:true}).click();
       await page.getByLabel('Trigger data (JSON)', {exact:true}).fill('{"channel":"desktop"}');

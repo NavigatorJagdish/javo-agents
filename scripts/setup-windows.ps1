@@ -7,7 +7,10 @@
   generates Windows .ico/.png brand icons when Pillow is available.
 #>
 [CmdletBinding()]
-param()
+param(
+    [switch]$InstallLocalModels,
+    [string]$ModelRoot = (Join-Path $env:LOCALAPPDATA 'JavoAgents\models')
+)
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
@@ -61,6 +64,13 @@ if (Get-Command pnpm -ErrorAction SilentlyContinue) {
     Pop-Location
 } else {
     Write-Host "pnpm not found. Install pnpm (`npm install -g pnpm`) to install JS/Electron packages." -ForegroundColor DarkYellow
+}
+
+if ($InstallLocalModels) {
+    & $VenvPython (Join-Path $RepoRoot 'scripts\provision-local-models.py') --model-root $ModelRoot --apply
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Local model provisioning did not complete.'
+    }
 }
 
 Write-Host "Setup complete! Run .\scripts\start-windows.ps1 to launch Javo Agents." -ForegroundColor Green

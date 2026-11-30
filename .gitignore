@@ -90,5 +90,8 @@ provider-config.enc.*
 *.dpapi.lock
 .javo-local/
 /local-models/
+*.gguf
+*.onnx
+*.safetensors
 /checkpoints/
 /JAVO_PROJECT_MEMORY.md

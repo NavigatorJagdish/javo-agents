@@ -14,6 +14,7 @@ from app.core.local_identity import LOCAL_OWNER, OWNER_IDS, ensure_local_owner
 from app.database import get_session
 from app.models.security import AuditAction, AuditLog
 from app.models.workflow import (
+    N8nSchedule,
     Workflow,
     WorkflowNode,
     WorkflowEdge,
@@ -21,6 +22,7 @@ from app.models.workflow import (
     WorkflowExecution,
     WorkflowStatus,
 )
+from app.services import n8n_schedules
 from app.services.workflow_graphs import (
     Definition,
     Input,
@@ -146,6 +148,7 @@ async def replace_graph(session, workflow, definition):
             fingerprint=fingerprint(saved),
         )
     )
+    await n8n_schedules.hold_changed(session, workflow.id)
     await session.flush()
 
 
@@ -252,9 +255,22 @@ async def node_types():
 
 @router.get("/n8n-runner")
 async def n8n_runner():
+    from app.core.resource_manager import get_resource_manager
     from app.services.n8n_workflows import N8N_VERSION, reviewed_cli
 
-    return {"ready": reviewed_cli() is not None, "version": N8N_VERSION}
+    manager = get_resource_manager()
+    available, reason = manager.can_accept_work()
+    return {
+        "ready": reviewed_cli() is not None, "version": N8N_VERSION,
+        "resource_profile": manager.profile.name, "max_parallel_n8n_runs": 1,
+        "can_start": available, "admission_reason": reason,
+    }
+
+
+@router.get("/n8n-schedules")
+async def n8n_schedules_list(session=Depends(get_session)):
+    return [n8n_schedules.response(row, name, state.value if state else None)
+            for row, name, state in await n8n_schedules.list_rows(session, OWNER_IDS)]
 
 
 @router.get("/templates")
@@ -467,9 +483,26 @@ async def delete_workflow(
     await session.execute(
         delete(WorkflowRevision).where(WorkflowRevision.workflow_id == workflow_id)
     )
+    schedule = await session.get(N8nSchedule, workflow_id)
+    if schedule:
+        await session.delete(schedule)
     audit(session, workflow_id, "Unused workflow and definition revisions removed")
     await session.delete(workflow)
     await session.commit()
+
+
+@router.put("/{workflow_id}/n8n-schedule")
+async def arm_n8n_schedule(workflow_id: str, body: n8n_schedules.Arm, session=Depends(get_session)):
+    row = await n8n_schedules.arm(session, workflow_id, body)
+    audit(session, workflow_id, "Owner armed an n8n schedule for a reviewed revision")
+    return n8n_schedules.response(row)
+
+
+@router.post("/{workflow_id}/n8n-schedule/disarm")
+async def disarm_n8n_schedule(workflow_id: str, generation: str = Query(max_length=36), session=Depends(get_session)):
+    row = await n8n_schedules.disarm(session, workflow_id, generation)
+    audit(session, workflow_id, "Owner disarmed the n8n schedule")
+    return n8n_schedules.response(row)
 
 
 @router.post("/{workflow_id}/execute", status_code=202)

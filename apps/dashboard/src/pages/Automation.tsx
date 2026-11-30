@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Card } from '@javo/design-system';
 import { N8nWorkflowTemplates, SocialConnectionsPanel } from '../components/WorkflowConnections';
+import { N8nScheduleOverview } from '../components/N8nSchedules';
 import { apiRequest } from '../api/client';
 
 type Timer = { schedule_id: string; mode: 'mock' | 'live'; state: string; due_at: string; reason: string | null };
@@ -20,6 +21,7 @@ export function Automation() {
       <N8nWorkflowTemplates />
       <SocialConnectionsPanel />
     </div>
+    <N8nScheduleOverview />
     <Card className="space-y-3">
       <h2 className="text-xl font-semibold">Publication timers</h2>
       {timers.isPending && <p role="status">Loading saved timers…</p>}

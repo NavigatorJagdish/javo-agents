@@ -34,6 +34,7 @@ from app.services.timed_dispatch import timed_worker
 from app.services.agent_jobs import agent_worker
 from app.services.social_credentials import migrate_legacy_credentials
 from app.services.workflow_jobs import workflow_worker
+from app.services import n8n_schedules
 
 settings = get_settings()
 logging.basicConfig(
@@ -172,6 +173,10 @@ async def lifespan(app: FastAPI):
 
         cleanup.push_async_callback(workflow_worker.stop)
         await workflow_worker.start()
+        scheduler.add_interval_job(
+            n8n_schedules.dispatch_due, job_id="javo-reviewed-n8n",
+            seconds=n8n_schedules.INTERVAL_SECONDS, persistent=False,
+        )
 
         from app.services.telegram_bot import worker as telegram_worker
 

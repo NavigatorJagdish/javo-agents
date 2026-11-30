@@ -24,6 +24,8 @@ const assert = require('node:assert/strict');
     assert.equal(info.status(), 200);
     const measured = await info.json();
     await page.getByText(`${(measured.ram_total_mb / 1024).toFixed(1)} GiB total;`, { exact: false }).waitFor();
+    const labels = { essentials: 'Essentials', balanced: 'Balanced', expanded: 'Expanded', remote_only: 'Cloud optional' };
+    await page.getByText(`Recommended model set · ${labels[measured.local_models.profile]}`, { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.getByRole('checkbox', {name:'Choose openai model automatically', exact:true}).uncheck();
     await page.getByLabel('openai model',{exact:true}).waitFor();

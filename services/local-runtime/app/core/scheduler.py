@@ -8,6 +8,7 @@ from typing import Callable, Optional
 
 from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED, EVENT_JOB_MISSED
 from apscheduler.executors.asyncio import AsyncIOExecutor
+from apscheduler.jobstores.memory import MemoryJobStore
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -41,10 +42,13 @@ class SchedulerService:
 
         jobstores = {
             "default": SQLAlchemyJobStore(url=settings.scheduler_db_url),
+            "runtime": MemoryJobStore(),
         }
         executors = {
             "default": AsyncIOExecutor(),
+            "runtime": AsyncIOExecutor(),
         }
+        logging.getLogger("apscheduler.executors.runtime").setLevel(logging.WARNING)
         job_defaults = {
             "coalesce": True,
             "max_instances": 1,
@@ -120,6 +124,7 @@ class SchedulerService:
         hours: int = 0,
         kwargs: Optional[dict] = None,
         replace_existing: bool = True,
+        persistent: bool = True,
     ) -> str:
         """Add a recurring interval job."""
         if not self._scheduler:
@@ -131,6 +136,8 @@ class SchedulerService:
             id=job_id,
             kwargs=kwargs or {},
             replace_existing=replace_existing,
+            jobstore="default" if persistent else "runtime",
+            executor="default" if persistent else "runtime",
         )
         logger.info(f"Added interval job: {job_id}")
         return job.id
@@ -268,7 +275,9 @@ class SchedulerService:
         return self._missed_jobs
 
     def _on_job_executed(self, event) -> None:
-        """Handle successful job execution."""
+        """Handle successful persisted job execution."""
+        if event.jobstore == "runtime":
+            return
         self._job_history.append({
             "job_id": event.job_id,
             "status": "success",

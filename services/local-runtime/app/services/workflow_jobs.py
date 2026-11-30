@@ -35,7 +35,7 @@ from app.models.workflow import (
 from app.services.workflow_graphs import bounded_json, execution_plan, fingerprint, condition_result, workflow_engine, n8n_fields
 from app.services.workflow_reviews import ReviewWait, at_gate, completed_events
 
-from app.services import n8n_workflows, specialist_drafts
+from app.services import n8n_schedules, n8n_workflows, specialist_drafts
 
 logger = logging.getLogger(__name__)
 AUTHORIZATION = {
@@ -82,6 +82,7 @@ def run_response(row):
         "status": row.status.value,
         "execution_verified": value is not None,
         "engine": engine,
+        "trigger": "schedule" if value and value.get("schedule") else "manual",
         "revision": value["revision"] if value else None,
         "fingerprint": value["fingerprint"] if value else None,
         "created_at": value.get("queued_at") if value else row.started_at,
@@ -99,7 +100,7 @@ def run_response(row):
     }
 
 
-async def enqueue(session, workflow, definition, revision, input_data, *, commit=True):
+async def enqueue(session, workflow, definition, revision, input_data, *, commit=True, occurrence=None):
     if get_resource_manager()._emergency_stopped:
         raise HTTPException(409, "Runtime is emergency stopped; review and explicitly resume first")
     if revision < 1:
@@ -154,6 +155,7 @@ async def enqueue(session, workflow, definition, revision, input_data, *, commit
             "input": input_data,
             "queued_at": now.isoformat(),
             "deadline": (now + timedelta(minutes=5)).isoformat(),
+            **({"schedule": occurrence} if occurrence else {}),
         },
     )
     session.add(run)
@@ -162,7 +164,7 @@ async def enqueue(session, workflow, definition, revision, input_data, *, commit
             action=AuditAction.EXECUTE,
             resource_type="workflow_execution",
             resource_id=run.id,
-            description="Owner queued a reviewed manual workflow using " + engine,
+            description="Reviewed n8n schedule queued one occurrence" if occurrence else "Owner queued a reviewed manual workflow using " + engine,
         )
     )
     if commit:
@@ -245,7 +247,7 @@ class WorkflowWorker:
             await session.commit()
         self._task = asyncio.create_task(self._run(), name="javo-manual-workflows")
 
-    async def _claim(self):
+    async def _claim(self, *, admit=True):
         async with db.async_session_factory() as session:
             await session.execute(text("BEGIN IMMEDIATE"))
             rows = (
@@ -280,7 +282,11 @@ class WorkflowWorker:
                     )
                     row.completed_at = datetime.now(timezone.utc)
                     continue
-                if workflow.status == WorkflowStatus.PAUSED:
+                if not await n8n_schedules.valid_occurrence(session, row, value):
+                    row.status, row.error = State.CANCELLED, "Scheduled approval changed before the run started"
+                    row.completed_at = datetime.now(timezone.utc)
+                    continue
+                if not admit or workflow.status == WorkflowStatus.PAUSED:
                     continue
                 manager = get_resource_manager()
                 if manager._paused or manager._emergency_stopped:
@@ -335,6 +341,8 @@ class WorkflowWorker:
             await self._checkpoint(run_id, value, node=plan[0])
             try:
                 steps = await n8n_workflows.run(value["definition"], plan, value["input"])
+            except n8n_workflows.CliFailure as error:
+                raise HTTPException(502, str(error)) from None
             except (ValueError, OSError, RuntimeError, TimeoutError, LookupError, AttributeError, TypeError):
                 raise HTTPException(502, "Local n8n did not return a verified result. Check the installation, inputs and available memory.") from None
             nodes = {node.id: node for node in plan}
@@ -561,10 +569,14 @@ class WorkflowWorker:
             await session.commit()
 
     async def _run(self):
+        loop = asyncio.get_running_loop()
+        next_maintenance = 0.0
         while True:
             try:
-                if get_resource_manager().can_accept_work()[0]:
-                    claim = await self._claim()
+                admitted = get_resource_manager().can_accept_work()[0]
+                if admitted or loop.time() >= next_maintenance:
+                    next_maintenance = loop.time() + n8n_schedules.INTERVAL_SECONDS
+                    claim = await self._claim(admit=admitted)
                     if claim:
                         await self._one(claim)
             except asyncio.CancelledError:

@@ -109,6 +109,24 @@ class WorkflowEdge(Base):
         return f"<WorkflowEdge id={self.id} {self.source_node_id} -> {self.target_node_id}>"
 
 
+class N8nSchedule(Base):
+    """One explicitly reviewed schedule per saved n8n graph."""
+
+    __tablename__ = "n8n_schedules"
+    __table_args__ = (sa.Index("ix_n8n_schedules_due", "state", "due_at"),)
+
+    workflow_id: Mapped[str] = mapped_column(ForeignKey("workflows.id", ondelete="CASCADE"), primary_key=True)
+    generation: Mapped[str] = mapped_column(sa.String(36), nullable=False)
+    revision: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    due_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    cadence: Mapped[str] = mapped_column(sa.String(12), nullable=False)
+    inputs: Mapped[Dict[str, Any]] = mapped_column(sa.JSON, nullable=False)
+    state: Mapped[str] = mapped_column(sa.String(16), nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(sa.String(240))
+    last_execution_id: Mapped[Optional[str]] = mapped_column(sa.String(36))
+
+
 class WorkflowExecution(Base):
     __tablename__ = "workflow_executions"
 
