@@ -14,6 +14,7 @@ const { default: promptfoo } = await import(pathToFileURL(resolveTool.resolve('p
 
 const cases = [
   { description: 'Hinglish conversation', text: 'Namaste, mera caption chhota kar do.', status: 200 },
+  { description: 'Hindi text round trip', text: 'मेरी पोस्ट के लिए एक छोटा शीर्षक लिखो।', language: 'hi', status: 200 },
   { description: 'Normal text cannot run a workflow', text: 'Schedule my campaign.', status: 200 },
   { description: 'Retired model fails clearly', text: 'Keep this draft', model: 'retired-demo-model', status: 409 },
   { description: 'Whitespace receives validation error', text: '   ', status: 422 },
@@ -27,7 +28,7 @@ const providers = ['openai', 'gemini'].map(provider => ({
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
       headers: { 'Content-Type': 'application/json', ...(vars.anonymous ? {} : { Authorization: 'Bearer ' + key }) },
       body: JSON.stringify({
-        provider, transcript: vars.text, language: 'hinglish', model: vars.model,
+        provider, transcript: vars.text, language: vars.language ?? 'hinglish', model: vars.model,
         history: [{role: 'user', text: 'Use a friendly style.'}, {role: 'assistant', text: 'Understood.'}],
       }),
     });

@@ -174,7 +174,7 @@ engine.dispose()
                 "from app.services import provider_settings as p\n"
                 'p.update_provider("ollama", {"enabled":True})\n'
             )
-            if args.scenario == "first-client":
+            if args.scenario in ("first-client", "chat-eval"):
                 # Keep real host resource admission and start with no saved provider.
                 bootstrap = ""
             if args.scenario in ("dashboard", "workflows", "connections", "first-client", "chat-eval") and not (
@@ -186,6 +186,8 @@ engine.dispose()
                     "module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)\n"
                     "fixtures=module.OfficialServices();httpx.AsyncClient=fixtures.client\n"
                 )
+                if args.scenario == "chat-eval":
+                    bootstrap += "from app.services import provider_settings as p\n"
                 if args.scenario not in ("connections", "first-client"):
                     bootstrap += (
                         'p.update_provider("openai", {"enabled":True,"api_key":"synthetic-ui-key","model":"gpt-6-luna"})\n'
