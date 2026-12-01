@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {ArrowUp, ArrowUpRight, ChevronDown, GitBranch, Image, MessageCircle, Mic2, Sparkles, Video} from 'lucide-react';
 
 const modes = [
-  {id:'chat', label:'Chat', icon:MessageCircle, detail:'Continue in Javo companion after connecting a local model.'},
+  {id:'chat', label:'Chat', icon:MessageCircle, detail:'Continue in the Javo desktop app after connecting an OpenAI or Gemini key.'},
   {id:'voice', label:'Voice', icon:Mic2, detail:'Review text, then choose an installed local voice and tone effect in Voice Studio.'},
   {id:'image', label:'Image', icon:Image, detail:'Image rendering requires a separately configured provider and compatible model. Review its license and hardware needs first.'},
   {id:'video', label:'Video', icon:Video, detail:'Video rendering requires a separately configured provider and compatible model. Availability depends on your setup.'},
@@ -21,14 +21,12 @@ export function WorkspacePreview() {
   return <section className="workspace-hero" aria-label="Javo workspace preview">
     <div className="workspace-ambient" aria-hidden="true"/>
     <div className="workspace-hero-inner">
-      <p className="workspace-eyebrow"><span/> A little idea. A new beginning.</p>
-      <p className="workspace-wordmark" aria-label="Javo Agents">javo<span>agents</span></p>
-      <h1 className="sr-only">Your creative workspace, with Javo Agents</h1>
+      <h1 className="site-preview-title">Workspace <em>preview</em></h1>
       <form className="workspace-composer" onSubmit={event=>{event.preventDefault();review();}}>
         <label htmlFor="preview-prompt" className="sr-only">Workspace prompt</label>
         <textarea id="preview-prompt" placeholder="What are we creating today?" rows={2} maxLength={2000} value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();review();}}}/>
         <div className="workspace-composer-toolbar">
-          <span className="workspace-composer-hint"><Sparkles size={13}/> Your space to start something.</span>
+          <span className="workspace-composer-hint"><Sparkles size={13} aria-hidden="true"/> Draft a prompt</span>
           <div className="workspace-composer-actions">
             <label className="workspace-mode-select"><span className="sr-only">Creation mode</span><select aria-label="Creation mode" value={mode} onChange={e=>setMode(e.target.value as Mode)}>{modes.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select><ChevronDown size={12} aria-hidden="true"/></label>
             <button type="submit" className="workspace-submit" aria-label="Preview draft" disabled={!text.trim()||text.length>limit}><ArrowUp size={18}/></button>

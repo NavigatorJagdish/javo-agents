@@ -8,6 +8,8 @@
 
 Dashboard fetches the connected project's official model list. **Auto** selects a listed chat model that fits the current settings. You can select another compatible model or choose **Refresh models** after changing access. If the provider rejects a listed model as unavailable, Javo keeps your draft and excludes the model temporarily. Send again explicitly to use the updated selection. Text generation requires both a compatible chat endpoint and a current cost limit.
 
+If a model disappears between loading the list and sending a reply, Javo puts the draft back in the composer and refreshes the list. The model selector returns to **Auto**. Wait for the new list, review the model, and send when ready.
+
 Gemini test mode selects a listed Free tier Flash-Lite model and allows 10 attempts per profile per UTC day across chat, voice synthesis, agents and workflows. A spoken Gemini reply normally uses one chat request and one speech request. Google controls the project's own quotas. A key cannot tell Javo the project's billing tier. Test mode turns off paid activation, and changing the Gemini key or model clears permission for test mode. Paid speech shares the saved Javo API limits. See [Gemini billing](https://aistudio.google.com/docs/billing) and [Gemini speech pricing](https://aistudio.google.com/docs/pricing#gemini-2.5-flash-preview-tts).
 
 For OpenAI and standard Gemini, the provider form opens with **Choose model automatically** checked. Paste a project key and save. Javo lists models using that key, keeps the current compatible model when available or selects a reviewed low-cost option, and saves the key and model together. With a saved key, leave the replacement field blank and save to rediscover and persist its default. A refused key or empty compatible list leaves the prior configuration available. The same form is available in Settings and the setup wizard. Dashboard API setup also selects the connected provider for chat. OpenAI generation requires API credits or billing access and explicit Javo API activation within saved limits. A key alone does not provide free credits. Your OpenAI account determines whether you have a trial, credit grant or other available API balance.
@@ -21,3 +23,15 @@ AI Team has 28 API-backed report roles and two local summary roles. The API role
 Saved workflow nodes with an explicit provider retain that selection. New AI Prompt nodes use the default API provider and can invoke an enabled specialist. Graphs authored with unsupported legacy nodes remain editable. The new-node toolbar shows runnable node types. A queued Gemini workflow or specialist request requires a fresh review if its test or paid mode changes.
 
 [Social account and Telegram setup](CHAT_SOCIAL_TELEGRAM_SETUP.md) still uses the existing connection screens.
+
+### Run the isolated chat evaluation
+
+With Javo's Python development environment and Node.js installed, run these commands from the repository root in PowerShell:
+
+```powershell
+$env:JAVO_PROMPTFOO_ROOT = Join-Path $env:LOCALAPPDATA 'JavoAgents\qa\promptfoo'
+npm install --prefix $env:JAVO_PROMPTFOO_ROOT --ignore-scripts --save-exact promptfoo@0.126.0
+.\services\local-runtime\.venv\Scripts\python.exe scripts/verify-dashboard.py --scenario chat-eval
+```
+
+The harness starts an isolated Javo runtime and uses synthetic OpenAI and Gemini responses. It tests model selection, validation, owner access and text-only responses with no tool dispatch. The test does not grade answer quality or verify real provider access. Promptfoo stays outside the application dependency tree.

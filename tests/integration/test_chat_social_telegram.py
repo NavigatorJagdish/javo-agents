@@ -618,6 +618,7 @@ def test_gemini_auto_inventory_recovers_without_replaying_message(owner_runtime,
         assert client.get(url).json()["recommended"] == "gemini-3.1-flash-lite"
         rejected = client.post("/api/chat/message", json={**body, "model": "future-model"})
         assert rejected.status_code == 409 and len(official.gemini_generation) == 1
+        assert rejected.headers['X-Javo-Recovery'] == 'refresh-chat-models'
         reply = client.post("/api/chat/message", json=body)
         assert reply.status_code == 200, reply.text
         assert reply.json()["data"]["model"] == "gemini-3.1-flash-lite"

@@ -11,6 +11,16 @@ const assert = require('node:assert/strict');
     const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    const modelList = '**/api/settings/ai-providers/openai/models';
+    if (!process.env.JAVO_RUNTIME_EXE) {
+      await page.route(modelList, async route => {
+        const response = await route.fetch();
+        const body = await response.json();
+        // Simulate an old list in the tab. The real runtime still checks the current models.
+        body.models.push({id:'gpt-4o-mini', name:'Old catalog model', selectable:true});
+        await route.fulfill({response, json:body});
+      });
+    }
     await page.goto(process.env.JAVO_SMOKE_URL, { waitUntil: 'domcontentloaded' });
     await page.getByLabel('Owner access token').fill(process.env.JAVO_OWNER_ACCESS_TOKEN);
     await page.getByRole('button', { name: 'Connect / retry' }).click();
@@ -65,6 +75,24 @@ const assert = require('node:assert/strict');
       await sendAdvice('Make the draft shorter');
       await conversation.getByText('Fixture Javo reply: Make the draft shorter; prior turns: 2',{exact:true}).waitFor();
       assert(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes('short test caption'));
+      const model = page.getByLabel('Chat model', {exact:true});
+      await model.selectOption('gpt-4o-mini');
+      await page.unroute(modelList);
+      let requests = 0;
+      page.on('request', request => {
+        if (request.url().endsWith('/api/chat/message') && request.method() === 'POST') requests++;
+      });
+      const refreshed = page.waitForResponse('**/api/settings/ai-providers/openai/models?refresh=true');
+      await sendAdvice('Keep this draft after model retirement', 409);
+      assert.equal((await refreshed).status(), 200);
+      await model.getByRole('option', {name:'Auto · gpt-6-luna',exact:true}).waitFor({state:'attached'});
+      assert.equal(await model.inputValue(), '');
+      assert.equal(await page.getByLabel('Companion message').inputValue(), 'Keep this draft after model retirement');
+      assert.equal(requests, 1, 'Model refresh should not replay a user message');
+      await page.getByRole('button', {name:'Send',exact:true}).click();
+      await conversation.getByText('Fixture Javo reply: Keep this draft after model retirement; prior turns: 4', {exact:true}).waitFor();
+      assert.equal(requests, 2);
+      console.log('CHAT_STALE_MODEL_REFRESH_PRESERVES_DRAFT_WITHOUT_REPLAY_OK');
     } else {
       // Frozen acceptance has no external-service injection or paid credentials.
       await sendAdvice('No cloud activation means no request',503);

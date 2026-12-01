@@ -3,6 +3,19 @@
 @tailwind components;
 @tailwind utilities;
 
+.site-preview-title {
+  margin-bottom: 1.8rem;
+  font-size: clamp(2.5rem, 6.25vw, 5rem);
+  font-weight: 650;
+  letter-spacing: -0.07em;
+  line-height: 1.05;
+}
+
+.site-preview-title em {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+}
+
 @layer base {
   :root {
     --bg-primary: #F7F5EF;

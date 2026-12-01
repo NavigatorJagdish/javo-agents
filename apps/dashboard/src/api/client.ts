@@ -32,7 +32,7 @@ export class ApiError extends Error {
   status: number;
   detail: unknown;
 
-  constructor(status: number, message: string, detail?: unknown) {
+  constructor(status: number, message: string, detail?: unknown, readonly recovery?: string | null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
@@ -106,7 +106,8 @@ export async function apiRequest<T>(
     throw new ApiError(
       response.status,
       `API request failed (${response.status}): ${response.statusText}`,
-      detail
+      detail,
+      response.headers.get('X-Javo-Recovery'),
     );
   }
 

@@ -17,13 +17,13 @@ export function Footer() {
             <div className="mt-5 flex flex-wrap items-center gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-medium text-emerald-700 dark:text-emerald-300">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                {SITE_CONFIG.version} · {SITE_CONFIG.license} Open Source
+                {SITE_CONFIG.version} · {SITE_CONFIG.license} License
               </span>
               <a
                 href={SITE_CONFIG.githubUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1 font-medium text-slate-700 transition hover:border-[#C8B184] dark:border-white/15 dark:text-[#F4F1EA]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1 font-medium text-slate-700 hover:border-[#C8B184] dark:border-white/15 dark:text-[#F4F1EA]"
               >
                 <Github className="h-3.5 w-3.5" />
                 Source on GitHub
@@ -41,7 +41,7 @@ export function Footer() {
                   <li key={link.href}>
                     <Link
                       href={link.href}
-                      className="text-sm text-slate-600 transition hover:text-[#816934] dark:text-[#F4F1EA]/75 dark:hover:text-[#C8B184]"
+                      className="text-sm text-slate-700 hover:text-[#70591f] dark:text-[#F4F1EA]/75 dark:hover:text-[#C8B184]"
                     >
                       {link.label}
                     </Link>
@@ -52,7 +52,7 @@ export function Footer() {
           ))}
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-200/80 pt-8 text-xs text-slate-500 dark:border-white/10 dark:text-[#94A3B8] sm:flex-row sm:items-center">
+        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-200/80 pt-8 text-xs text-slate-700 dark:border-white/10 dark:text-[#94A3B8] sm:flex-row sm:items-center">
           <p>
             Javo Agents · Development preview · MIT License · Local-first
           </p>

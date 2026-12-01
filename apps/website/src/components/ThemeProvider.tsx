@@ -18,19 +18,25 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>('dark');
 
   useEffect(() => {
-    const saved = window.localStorage.getItem('javo-website-theme') as Theme | null;
-    const initial: Theme = saved === 'light' ? 'light' : 'dark';
-    setTheme(initial);
-    document.documentElement.classList.toggle('dark', initial === 'dark');
+    try {
+      if (window.localStorage.getItem('javo-website-theme') === 'light') {
+        setTheme('light');
+        document.documentElement.classList.remove('dark');
+      }
+    } catch {
+      // The theme still works when browser storage is disabled.
+    }
   }, []);
 
   const toggleTheme = () => {
-    setTheme((prev) => {
-      const next: Theme = prev === 'dark' ? 'light' : 'dark';
-      document.documentElement.classList.toggle('dark', next === 'dark');
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    document.documentElement.classList.toggle('dark', next === 'dark');
+    try {
       window.localStorage.setItem('javo-website-theme', next);
-      return next;
-    });
+    } catch {
+      // The current page retains the chosen theme without storage.
+    }
   };
 
   return (

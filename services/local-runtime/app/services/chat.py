@@ -59,7 +59,8 @@ async def reply(text, history, provider=None, language="hinglish", *, model=None
             row["id"] == chosen and row["selectable"] for row in available["models"]
         ):
             raise HTTPException(
-                409, "No matching chat model is available under the saved API settings. Refresh models and review the available choices."
+                409, "The selected chat model is unavailable. Review the updated model choices and send again.",
+                headers={"X-Javo-Recovery": "refresh-chat-models"},
             )
         return await get_ai_router().generate(
             prompt, system_prompt=system, provider=name, model=chosen, fallback_to_local=False,

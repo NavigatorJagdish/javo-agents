@@ -69,9 +69,19 @@ export function WorkspaceConversation() {
       '/api/settings/ai-providers/' + selectedProvider + '/models',
     ),
   });
+  const [refreshingModels, setRefreshingModels] = useState(false);
+  const [modelRefreshError, setModelRefreshError] = useState('');
   async function refreshModels() {
-    const data = await apiRequest<typeof models.data>('/api/settings/ai-providers/' + selectedProvider + '/models?refresh=true');
-    if (mounted.current) queries.setQueryData(['provider-models', selectedProvider], data);
+    setRefreshingModels(true);
+    setModelRefreshError('');
+    try {
+      const data = await apiRequest<typeof models.data>('/api/settings/ai-providers/' + selectedProvider + '/models?refresh=true');
+      if (mounted.current) queries.setQueryData(['provider-models', selectedProvider], data);
+    } catch (error) {
+      if (mounted.current) setModelRefreshError(errorText(error));
+    } finally {
+      if (mounted.current) setRefreshingModels(false);
+    }
   }
   const [language, setLanguage] = useState('hinglish');
   const [busy, setBusy] = useState(false);
@@ -152,7 +162,7 @@ export function WorkspaceConversation() {
 
   const send = async (text: string, confirmed = false, controls = voiceMode) => {
     const clean = text.trim();
-    if (!clean || abort.current) return;
+    if (!clean || abort.current || refreshingModels) return;
     const controller = new AbortController();
     abort.current = controller;
     stopAudio();
@@ -206,9 +216,9 @@ export function WorkspaceConversation() {
       else {
         const detail = error instanceof ApiError ? (error.detail as { detail?: unknown })?.detail : null;
         setNotice(typeof detail === 'string' ? detail : 'Runtime unavailable. Connect to the local runtime and retry.');
-        if (error instanceof ApiError && error.status === 404 && configured(selectedProvider)) {
+        if (error instanceof ApiError && (error.status === 404 || error.recovery === 'refresh-chat-models') && configured(selectedProvider)) {
           setModelChoice('');
-          void refreshModels().catch(() => {});
+          void refreshModels();
         }
       }
     } finally {
@@ -318,16 +328,16 @@ export function WorkspaceConversation() {
         <div className="workspace-composer-toolbar javo-chat-tools">
           <label className="workspace-mode-select">
             <span className="sr-only">Companion provider</span>
-            <select aria-label="Companion provider" value={selectedProvider} disabled={busy || captureActive}
-              onChange={event => {setProvider(event.target.value); setModelChoice(''); setConsentedVoiceMode(null); resetConversation();}}>
+            <select aria-label="Companion provider" value={selectedProvider} disabled={busy || captureActive || refreshingModels}
+              onChange={event => {setProvider(event.target.value); setModelChoice(''); setModelRefreshError(''); setConsentedVoiceMode(null); resetConversation();}}>
               <option value="gemini">Gemini{geminiTest.data?.enabled ? ' · Free Tier test' : ''}</option>
               <option value="openai">OpenAI</option>
             </select>
           </label>
           {configured(selectedProvider) && <label className="workspace-mode-select">
-            <select aria-label="Chat model" value={modelChoice} disabled={busy || captureActive || models.isPending}
+            <select aria-label="Chat model" value={modelChoice} disabled={busy || captureActive || models.isPending || refreshingModels}
               onChange={event => setModelChoice(event.target.value)}>
-              <option value="">{models.isPending ? 'Loading models…' : (models.data?.recommended ? 'Auto · ' + models.data.recommended : 'Auto · no available model')}</option>
+              <option value="">{models.isPending || refreshingModels ? 'Loading models…' : (models.data?.recommended ? 'Auto · ' + models.data.recommended : 'Auto · no available model')}</option>
               {(models.data?.models ?? []).map(model => <option key={model.id} value={model.id} disabled={!model.selectable}>
                 {model.name}{model.selectable ? '' : ' · unavailable for chat'}
               </option>)}
@@ -347,10 +357,16 @@ export function WorkspaceConversation() {
               if (voiceMode) {setVoiceOutput('device'); setConsentedVoiceMode(null);}
             }}><Mic size={17}/> Voice</button>
             {busy ? <button className="workspace-submit" type="button" aria-label="Cancel" onClick={() => abort.current?.abort()}><Square size={16}/></button>
-              : <button className="workspace-submit" type="submit" aria-label="Send" disabled={!input.trim() || captureActive}><ArrowUp size={20}/></button>}
+              : <button className="workspace-submit" type="submit" aria-label="Send" disabled={!input.trim() || captureActive || refreshingModels}><ArrowUp size={20}/></button>}
           </div>
         </div>
       </form>
+      {configured(selectedProvider) && (models.isError || refreshingModels || modelRefreshError) && <div className="javo-chat-top-actions">
+        <button type="button" disabled={busy || captureActive || refreshingModels} onClick={() => void refreshModels()}>
+          {refreshingModels ? 'Refreshing chat models…' : 'Refresh chat models'}
+        </button>
+        {modelRefreshError && <p role="status">{modelRefreshError}</p>}
+      </div>}
 
       {voiceMode && <div className="javo-chat-voice">
         <label className="block text-sm">Spoken reply

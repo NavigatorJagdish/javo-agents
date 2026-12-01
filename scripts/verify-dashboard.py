@@ -15,12 +15,15 @@ import time
 import threading
 import urllib.request
 
+from verification_runtime import clean_environment
+
 repo = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument(
     "--scenario",
     choices=[
         "dashboard",
+        "chat-eval",
         "first-client",
         "goals",
         "usage",
@@ -97,7 +100,14 @@ with fixture_provider() as endpoint, tempfile.TemporaryDirectory(prefix="javo-ui
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    env = os.environ.copy()
+    env = clean_environment() if args.scenario == "chat-eval" else os.environ.copy()
+    if args.scenario == "chat-eval":
+        env.update(
+            JAVO_PROMPTFOO_ROOT=os.environ["JAVO_PROMPTFOO_ROOT"],
+            PROMPTFOO_CONFIG_DIR=str(data / "promptfoo"),
+            PROMPTFOO_DISABLE_TELEMETRY="1",
+            PROMPTFOO_DISABLE_REMOTE_GENERATION="1",
+        )
     env.update(
         {
             "PYTHONPATH": str(repo / "services/local-runtime"),
@@ -151,8 +161,8 @@ engine.dispose()
         ledger.settle(request_id, prompt_tokens=3, completion_tokens=5, cost_microusd=0)
     with (data / "runtime.log").open("w", encoding="utf-8") as log:
         bundled = os.environ.get("JAVO_RUNTIME_EXE")
-        if bundled and args.scenario == "first-client":
-            raise RuntimeError("First-client demo API is available only for an isolated source runtime")
+        if bundled and args.scenario in ("first-client", "chat-eval"):
+            raise RuntimeError("Provider fixtures require an isolated source runtime")
         module = "app.main:app"
         if not bundled:
             # Synthetic model/read operations exercise the real worker with
@@ -167,7 +177,7 @@ engine.dispose()
             if args.scenario == "first-client":
                 # Keep real host resource admission and start with no saved provider.
                 bootstrap = ""
-            if args.scenario in ("dashboard", "workflows", "connections", "first-client") and not (
+            if args.scenario in ("dashboard", "workflows", "connections", "first-client", "chat-eval") and not (
                 args.scenario == "workflows" and env.get("JAVO_TEST_LEGACY_WORKFLOW")
             ):
                 bootstrap += (
@@ -181,6 +191,8 @@ engine.dispose()
                         'p.update_provider("openai", {"enabled":True,"api_key":"synthetic-ui-key","model":"gpt-6-luna"})\n'
                         'p.update_ai_settings({"default_ai_provider":"openai","cloud_execution_authorized":True,"ai_daily_budget":5,"ai_monthly_budget":5})\n'
                     )
+                if args.scenario == "chat-eval":
+                    bootstrap += 'p.update_provider("gemini", {"enabled":True,"api_key":"synthetic-eval-key","model":"gemini-2.5-flash-lite"})\n'
             (data / "scenario_runtime.py").write_text(
                 bootstrap + "from app.main import app\n", encoding="utf-8"
             )
@@ -228,10 +240,12 @@ engine.dispose()
                 "setup": "setup-smoke.cjs",
                 "workflows": "workflows-smoke.cjs",
                 "dashboard": "dashboard-smoke.cjs",
+                "chat-eval": "chat-eval.mjs",
                 "first-client": "first-client-smoke.cjs",
             }[args.scenario]
             result = subprocess.run(
                 ["node", str(repo / "scripts" / scenario)], env=env,
+                cwd=data if args.scenario == "chat-eval" else None,
                 timeout=240 if args.scenario == "first-client" else 120,
             )
             if result.returncode:

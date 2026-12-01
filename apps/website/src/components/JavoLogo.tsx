@@ -85,7 +85,7 @@ export function JavoLogo({
           <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white">
             Javo <span className="text-gradient">Agents</span>
           </span>
-          <span className="text-[11px] font-medium tracking-wide text-slate-500 dark:text-silver-muted">
+          <span className="text-xs font-medium tracking-wide text-slate-700 dark:text-silver-muted">
             LOCAL-FIRST AI TEAM
           </span>
         </div>
