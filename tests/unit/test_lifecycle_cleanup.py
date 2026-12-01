@@ -84,6 +84,17 @@ def complete(coro):
             ],
         ),
         (
+            "schedule_register",
+            [
+                "agent_stop",
+                "timer_stop",
+                "watcher_stop",
+                "scheduler_stop",
+                "worker_stop",
+                "db_close",
+            ],
+        ),
+        (
             "workflow_stop",
             [
                 "agent_stop",
@@ -145,7 +156,10 @@ def test_partial_start_and_cleanup_failures_release_resources(monkeypatch, failu
     monkeypatch.setattr(
         main,
         "scheduler",
-        SimpleNamespace(start=sync("scheduler_start"), shutdown=sync("scheduler_stop")),
+        SimpleNamespace(
+            start=sync("scheduler_start"), shutdown=sync("scheduler_stop"),
+            add_interval_job=sync("schedule_register"),
+        ),
     )
     monkeypatch.setattr(
         main,
@@ -173,6 +187,7 @@ def test_partial_start_and_cleanup_failures_release_resources(monkeypatch, failu
         "timer_stop",
         "watcher_stop",
         "workflow_start",
+        "schedule_register",
         "workflow_stop",
     }:
         expected = ["workflow_stop", *expected]
