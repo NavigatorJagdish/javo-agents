@@ -95,7 +95,7 @@ async def reply(text, history, provider=None, language="hinglish", *, model=None
     try:
         response = await get_resource_manager().run_interactive(
             "chat-" + str(uuid4()),
-            generate, local_inference=local,
+            generate, local_inference=local, wait_for_headroom=local and spoken,
         )
     except WorkAdmissionRefused:
         if invoked:

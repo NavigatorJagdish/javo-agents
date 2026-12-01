@@ -105,6 +105,38 @@ async def test_local_interaction_reserves_worker_capacity_and_respects_headroom(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("recover", [True, False])
+async def test_local_voice_wait_rechecks_headroom_before_launching_model(tmp_path, monkeypatch, recover):
+    manager = ResourceManager(ControlStateStore(str(tmp_path / "control.json")))
+    headroom = manager.profile.memory_headroom_mb
+    checks = invocations = 0
+
+    def metrics():
+        nonlocal checks
+        checks += 1
+        return SimpleNamespace(
+            memory_available_mb=headroom if recover and checks >= 2 else headroom - 1,
+            memory_percent=10, cpu_percent=0,
+        )
+
+    async def generate():
+        nonlocal invocations
+        invocations += 1
+        return "spoken response"
+
+    monkeypatch.setattr(manager, "get_metrics", metrics)
+    work = manager.run_interactive("voice-after-whisper", generate, local_inference=True, wait_for_headroom=True)
+    if recover:
+        assert await work == "spoken response"
+        assert checks == 2 and invocations == 1
+    else:
+        with pytest.raises(WorkAdmissionRefused, match="CPU or RAM"):
+            await work
+        assert checks == 5 and invocations == 0
+    assert not manager._interactive_pending
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("outcome", ["unknown_usage", "failure"])
 async def test_cloud_unknown_usage_or_outcome_never_records_fake_zero(
     tmp_path, monkeypatch, outcome

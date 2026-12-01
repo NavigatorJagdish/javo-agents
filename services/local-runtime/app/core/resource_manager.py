@@ -157,9 +157,11 @@ class ResourceManager:
 
     async def run_interactive(
         self, task_id: str, coro_factory: Callable[[], Awaitable[Any]], *, local_inference: bool = False,
+        wait_for_headroom: bool = False,
     ) -> Any:
         """Bound owner-initiated conversation independently from paused automation."""
-        self._check_interactive_capacity(local_inference)
+        if not wait_for_headroom or self._emergency_stopped or self._closing:
+            self._check_interactive_capacity(local_inference)
         if not hasattr(self, "_interactive_pending"):
             self._interactive_pending = set()
             self._interactive_slot = asyncio.Semaphore(1)
@@ -169,7 +171,16 @@ class ResourceManager:
         execution = None
         try:
             async with self._interactive_slot:
-                self._check_interactive_capacity(local_inference)
+                attempts = 5 if wait_for_headroom else 1
+                for attempt in range(attempts):
+                    try:
+                        self._check_interactive_capacity(local_inference)
+                        break
+                    except WorkAdmissionRefused:
+                        if self._emergency_stopped or self._closing or attempt + 1 == attempts:
+                            raise
+                        # Whisper may have just exited. Recheck before starting Ollama.
+                        await asyncio.sleep(0.5)
                 if local_inference and self._pending_ids:
                     raise WorkAdmissionRefused("An automation worker already holds capacity")
                 self._local_interactive = local_inference

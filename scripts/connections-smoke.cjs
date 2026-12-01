@@ -63,7 +63,7 @@ const fs=require('node:fs');
     assert.equal(writes.filter(url=>url.endsWith('/api/voice/tts')).length,1);
     await page.getByRole('button',{name:'Voice',exact:true}).click();
     await page.getByText(answer,{exact:true}).waitFor();
-    await page.getByRole('button',{name:'Start voice chat',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Record a message',exact:true}).waitFor();
     assert.equal(await page.getByRole('heading',{name:'Voice studio',exact:true}).count(),0);
     await page.getByRole('button',{name:'Voice',exact:true}).click();
     await page.getByRole('button',{name:'API setup',exact:true}).click();
@@ -89,7 +89,7 @@ const fs=require('node:fs');
     await page.getByLabel('Voice chat recognition').selectOption('browser');
     await page.getByRole('checkbox',{name:/Allow browser recognition/}).check();
     const turnsBefore = writes.filter(url=>url.endsWith('/api/chat/command')).length;
-    await page.getByRole('button',{name:'Start voice chat',exact:true}).click();
+    await page.getByRole('button',{name:'Record a message',exact:true}).click();
     await page.getByText('Transcript ready to edit and send.',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('Companion message').inputValue(),'voice follow-up');
     assert.equal(writes.filter(url=>url.endsWith('/api/chat/command')).length,turnsBefore);
@@ -104,7 +104,7 @@ const fs=require('node:fs');
     await page.getByRole('checkbox',{name:/Send Gemini replies as text/}).check();
     await page.getByRole('checkbox',{name:'Review transcript before sending',exact:true}).uncheck();
     const speech = page.waitForResponse(response => response.url().endsWith('/api/voice/gemini-speech'));
-    await page.getByRole('button',{name:'Start voice chat',exact:true}).click();
+    await page.getByRole('button',{name:'Record a message',exact:true}).click();
     const generated = await speech;
     assert.equal(generated.status(),200,await generated.text());
     assert.deepEqual(generated.request().postDataJSON(), {
@@ -122,6 +122,7 @@ const fs=require('node:fs');
 
     // Synthetic microphone frames verify pause detection, editable transcript and playback routing.
     await page.evaluate(()=>{
+      window.__nativeAudioContext = window.AudioContext;
       window.__mockMicStops = 0;
       window.__mockMicStarts = 0;
       navigator.mediaDevices.getUserMedia = async () => {
@@ -161,7 +162,7 @@ const fs=require('node:fs');
     await page.getByLabel('Spoken reply').selectOption('kokoro');
     await page.getByLabel('Local voice tone').selectOption('curious');
     await page.getByRole('checkbox',{name:'Review transcript before sending',exact:true}).check();
-    await page.getByRole('button',{name:'Start voice chat',exact:true}).click();
+    await page.getByRole('button',{name:'Record a message',exact:true}).click();
     await page.getByText('Transcript ready to edit and send.',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('Companion message').inputValue(),'locally transcribed draft');
     assert.equal(await page.evaluate(()=>window.__mockMicStops),1);
@@ -170,33 +171,118 @@ const fs=require('node:fs');
     assert.equal(writes.filter(url=>url.endsWith('/api/voice/gemini-speech')).length,2);
     console.log('VOICE_PAUSE_DETECTION_TRANSCRIPT_REVIEW_AND_LOCAL_PLAYBACK_OK (synthetic microphone and WAV)');
 
-    await page.evaluate(()=>{window.__manualMic=true;});
+    // Use a real Chromium audio graph and the production AudioWorklet for hands-free turns.
+    await page.evaluate(()=>{
+      window.AudioContext = window.__nativeAudioContext;
+      navigator.mediaDevices.getUserMedia = async constraints => {
+        window.__mockMicStarts++;
+        if (!constraints.audio.echoCancellation) throw new Error('Echo cancellation was not requested');
+        const context = new AudioContext({sampleRate:16000});
+        await context.resume();
+        const output = context.createMediaStreamDestination();
+        const track = output.stream.getAudioTracks()[0];
+        const stop = track.stop.bind(track);
+        track.stop = () => { window.__mockMicStops++; stop(); void context.close(); };
+        window.__speakIntoMic = (level=0.2, seconds=0.44) => {
+          const oscillator = context.createOscillator(), gain = context.createGain();
+          gain.gain.value = level;
+          oscillator.connect(gain).connect(output);
+          oscillator.start();
+          oscillator.stop(context.currentTime + seconds);
+        };
+        return output.stream;
+      };
+    });
+    let nextTranscript;
+    await page.unroute('**/api/voice/transcribe');
+    await page.route('**/api/voice/transcribe',route=>{
+      assert.equal(new URL(route.request().url()).origin,new URL(process.env.JAVO_SMOKE_URL).origin);
+      assert.match(route.request().postDataBuffer().toString('latin1'),/RIFF.*WAVE/s);
+      return route.fulfill({json:{text:nextTranscript}});
+    });
+    const longWave = Buffer.alloc(44 + 6*32000);
+    wave.copy(longWave, 0, 0, 44);
+    longWave.writeUInt32LE(longWave.length-8,4);
+    longWave.writeUInt32LE(longWave.length-44,40);
+    for (let offset=44; offset<longWave.length; offset+=2) longWave.writeInt16LE(Math.sin((offset-44)*0.038)*3000,offset);
     await page.unroute('**/api/voice/tts');
-    await page.route('**/api/voice/tts',route=>route.fulfill({contentType:'audio/wav',body:wave}));
+    for (const path of ['tts','gemini-speech']) {
+      await page.route(`**/api/voice/${path}`,route=>route.fulfill({contentType:'audio/wav',body:longWave}));
+    }
+    let staleReply;
     await page.route('**/api/chat/message',route=>{
-      if (route.request().postDataJSON().provider!=='ollama') return route.continue();
-      return route.fulfill({json:{intent:'assistant_text',response_text:'Local fixture spoken reply.',action_taken:null,requires_confirmation:false,
+      const body = route.request().postDataJSON();
+      if (body.provider!=='ollama') return route.fallback();
+      if (body.transcript==='Remember the color') {
+        staleReply = route;
+        return;
+      }
+      return route.fulfill({json:{intent:'assistant_text',response_text:`Local fixture spoken reply: ${body.transcript}`,action_taken:null,requires_confirmation:false,
         data:{provider:'ollama',model:'qwen2.5:0.5b'}}});
     });
     for (const [action,voiceRoute] of [['Gemini','gemini-speech'],['local','tts']]) {
       const starts = await page.evaluate(()=>window.__mockMicStarts);
       const commands = writes.filter(url=>url.endsWith('/api/chat/command')).length;
       await page.getByRole('button',{name:`Start ${action} voice chat`,exact:true}).click();
-      await page.getByText('Listening. Pause when you finish speaking.',{exact:true}).waitFor();
-      const output = page.waitForResponse(`**/api/voice/${voiceRoute}`);
-      await page.evaluate(()=>window.__deliverMic());
+      await page.getByText('Listening. You can speak at any time.',{exact:true}).waitFor();
+      const fixtureLabel = `${action} hands-free question`;
+      nextTranscript = fixtureLabel;
+      let output = page.waitForResponse(`**/api/voice/${voiceRoute}`);
+      await page.evaluate(()=>window.__speakIntoMic());
       assert.equal((await output).status(),200);
-      await page.getByText(/voice ready\. Press Play/).waitFor();
-      await page.getByLabel('Generated reply audio').dispatchEvent('ended');
-      await page.waitForFunction(total=>window.__mockMicStarts===total,starts+2);
+      await page.waitForFunction(()=>{
+        const player=document.querySelector('#workspace-reply-audio audio');
+        if (!player || player.paused || player.currentTime<=0) return false;
+        window.__interruptedPlayer=player;
+        return true;
+      });
+      const uploads = writes.filter(url=>url.endsWith('/api/voice/transcribe')).length;
+      await page.evaluate(()=>window.__speakIntoMic(0.02,0.22));
+      await page.waitForFunction(()=>window.__interruptedPlayer?.currentTime>=0.45);
+      assert.equal(await page.evaluate(()=>window.__interruptedPlayer.paused),false,'Quiet noise interrupted the reply');
+      assert.equal(writes.filter(url=>url.endsWith('/api/voice/transcribe')).length,uploads);
+
+      nextTranscript = `${action} interruption`;
+      const nextChat = page.waitForRequest(request=>request.url().endsWith('/api/chat/message'));
+      output = page.waitForResponse(`**/api/voice/${voiceRoute}`);
+      await page.evaluate(()=>window.__speakIntoMic());
+      await page.waitForFunction(()=>window.__interruptedPlayer.paused && !window.__interruptedPlayer.ended);
+      assert.equal(writes.filter(url=>url.endsWith('/api/voice/transcribe')).length,uploads,'Playback did not stop until after transcription');
+      const continued = (await nextChat).postDataJSON();
+      assert.equal(continued.transcript,nextTranscript);
+      assert.ok(continued.history.some(turn=>turn.text===fixtureLabel));
+      assert.equal((await output).status(),200);
+      assert.equal(await page.evaluate(()=>window.__mockMicStarts),starts+1,'Microphone was reopened mid-session');
       assert.equal(writes.filter(url=>url.endsWith('/api/chat/command')).length,commands);
+      const stops = await page.evaluate(()=>window.__mockMicStops);
       await page.getByRole('button',{name:'Stop voice chat',exact:true}).click();
       await page.getByText('Voice chat stopped.',{exact:true}).waitFor();
-      await page.waitForFunction(total=>window.__mockMicStops===total,starts+2);
+      await page.waitForFunction(total=>window.__mockMicStops===total,stops+1);
     }
-    console.log('GEMINI_AND_LOCAL_VOICE_SESSION_RELISTEN_AND_STOP_OK (fixtures)');
+    console.log('GEMINI_AND_LOCAL_CONTINUOUS_MIC_AND_BARGE_IN_OK (Chromium worklet, synthetic speech and provider fixtures)');
+    await page.getByRole('button',{name:'Start local voice chat',exact:true}).click();
+    await page.getByText('Listening. You can speak at any time.',{exact:true}).waitFor();
+    nextTranscript = 'Remember the color';
+    let voiceChat = page.waitForRequest(request=>request.url().endsWith('/api/chat/message'));
+    await page.evaluate(()=>window.__speakIntoMic());
+    assert.equal((await voiceChat).postDataJSON().transcript,nextTranscript);
+    await page.getByText('Javo is preparing a reply…',{exact:true}).waitFor();
+    nextTranscript = 'Make it blue';
+    voiceChat = page.waitForRequest(request=>request.url().endsWith('/api/chat/message'));
+    await page.evaluate(()=>window.__speakIntoMic());
+    assert.equal((await voiceChat).postDataJSON().transcript,'Remember the color\nMake it blue');
+    const countBeforeStale = writes.filter(url=>url.endsWith('/api/voice/tts')).length;
+    if (staleReply) await staleReply.fulfill({json:{intent:'assistant_text',response_text:'Cancelled fixture response',data:{provider:'ollama'}}}).catch(()=>{});
+    await page.getByText(/Local fixture spoken reply: Remember the color\s+Make it blue/).waitFor();
+    await page.getByText(/Local Kokoro voice ready/).waitFor();
+    assert.ok(writes.filter(url=>url.endsWith('/api/voice/tts')).length-countBeforeStale<=1,'Superseded reply reached speech synthesis');
+    assert.equal(await page.getByText('Cancelled fixture response',{exact:true}).count(),0);
+    assert.equal(await page.getByLabel('Companion message').inputValue(),'');
+    const stopsBeforeLeaving = await page.evaluate(()=>window.__mockMicStops);
     await page.evaluate(()=>location.hash='/voice-studio');
     await page.getByRole('heading',{name:'Voice studio',exact:true}).waitFor();
+    await page.waitForFunction(total=>window.__mockMicStops===total,stopsBeforeLeaving+1);
+    console.log('VOICE_CONTINUATION_CANCELS_PENDING_REPLY_AND_NAVIGATION_RELEASES_MIC_OK');
     assert.equal(await page.getByLabel('Companion message').count(),0);
     await page.evaluate(()=>location.hash='/telegram');
     await page.getByLabel('Telegram bot token').fill('123456:'+('a'.repeat(32)));

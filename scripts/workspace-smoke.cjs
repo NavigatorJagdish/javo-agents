@@ -30,7 +30,7 @@ const fs = require('node:fs');
     const input=page.getByLabel('Companion message',{exact:true});
     assert.match(await input.inputValue(),/draft a short caption/i);
     await page.getByRole('button',{name:'Voice',exact:true}).click();
-    await page.getByRole('button',{name:'Start voice chat',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Record a message',exact:true}).waitFor();
     assert.match(await input.inputValue(),/draft a short caption/i);
     await page.getByRole('button',{name:'Voice',exact:true}).click();
     await input.fill('Line one');

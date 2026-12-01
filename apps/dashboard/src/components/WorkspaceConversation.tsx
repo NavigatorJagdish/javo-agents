@@ -2,6 +2,7 @@ import './workspaceConversation.css';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Mic, Square, Settings2, Plus, Volume2 } from 'lucide-react';
 import {ConversationAudio,speakReply} from './ConversationAudio';
+import {HandsFreeConversation} from './HandsFreeConversation';
 import { Link, useNavigate } from 'react-router-dom';
 import { putWorkspaceDraft, type WorkspaceMode } from './workspaceDraft';
 import {useQuery} from '@tanstack/react-query';
@@ -28,11 +29,11 @@ type LocalStatus = {status:string; selected_model:string|null; can_prepare:boole
 const providerName: Record<Provider, string> = { ollama:'Local Ollama', openai:'OpenAI', gemini:'Gemini' };
 export function WorkspaceConversation() {
   const [voiceMode, setVoiceMode] = useState(false);
-  const [listenRequest, setListenRequest] = useState(0);
+  const [activeSession, setActiveSession] = useState(0);
   const voiceSession = useRef(0);
   const sessionSequence = useRef(0);
   const spokenSession = useRef(0);
-  const sessionActive = listenRequest > 0;
+  const sessionActive = activeSession > 0;
   const [voiceOutput, setVoiceOutput] = useState<VoiceOutput>('device');
   const [voiceTone, setVoiceTone] = useState('calm');
   const [localTone, setLocalTone] = useState('neutral');
@@ -70,6 +71,7 @@ export function WorkspaceConversation() {
   const voiceCapabilities = useQuery({queryKey:['voice-capabilities'], enabled:voiceMode, retry:false,
     queryFn:()=>apiRequest<{speech_to_text:boolean; text_to_speech:boolean}>('/api/voice/capabilities')});
   const runtimeControl = useQuery({queryKey:['runtime-control'], retry:false,
+    refetchInterval:sessionActive ? 2000 : false, refetchIntervalInBackground:true,
     queryFn:()=>apiRequest<{emergency_stopped:boolean}>('/api/security/autopilot-status')});
   const preferred = defaults.data?.default_ai_provider === 'ollama' ? 'ollama'
     : defaults.data?.default_ai_provider === 'openai' ? 'openai' : 'gemini';
@@ -110,6 +112,8 @@ export function WorkspaceConversation() {
   const [autoPlayAudio, setAutoPlayAudio] = useState(false);
   const audioRef=useRef('');
   const voiceAbort = useRef<AbortController | null>(null);
+  const pendingVoiceText = useRef('');
+  const interruptedVoiceText = useRef('');
   const [pending, setPending] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -131,12 +135,35 @@ export function WorkspaceConversation() {
     spokenSession.current = 0;
     voiceAbort.current?.abort();
     window.speechSynthesis?.cancel();
-    document.getElementById('workspace-reply-audio')?.querySelector('audio')?.pause();
+    replyPlayer()?.pause();
+  }
+
+  function replyPlayer() {
+    return document.getElementById('workspace-reply-audio')?.querySelector('audio');
+  }
+
+  function interruptTalk() {
+    if (!voiceSession.current || (!abort.current && !voiceAbort.current && !spokenSession.current)) return;
+    if (abort.current) interruptedVoiceText.current = pendingVoiceText.current.slice(-1000);
+    abort.current?.abort();
+    abort.current = null;
+    pendingVoiceText.current = '';
+    setBusy(false);
+    if (spokenSession.current && audioRef.current) {
+      replyPlayer()?.pause();
+      URL.revokeObjectURL(audioRef.current);
+      audioRef.current = '';
+      setAudioUrl('');
+    }
+    stopAudio();
+    setNotice('');
   }
 
   function stopTalk(message: string) {
     voiceSession.current = 0;
-    setListenRequest(0);
+    setActiveSession(0);
+    pendingVoiceText.current = '';
+    interruptedVoiceText.current = '';
     abort.current?.abort();
     stopAudio();
     setConsentedVoiceMode(null);
@@ -166,10 +193,11 @@ export function WorkspaceConversation() {
     else stopAudio();
     setVoiceOutput(target === 'ollama' ? 'kokoro' : 'gemini');
     setConsentedVoiceMode(target === 'gemini' ? geminiBillingMode : null);
+    setShowSetup(false);
     setPending(null);
     setNotice('');
     voiceSession.current = ++sessionSequence.current;
-    setListenRequest(1);
+    setActiveSession(voiceSession.current);
   }
 
   async function playConversationReply(text: string, session=0) {
@@ -237,8 +265,13 @@ export function WorkspaceConversation() {
   }
 
   const send = async (text: string, confirmed = false, controls = voiceMode, session=0) => {
-    const clean = text.trim();
-    if (!clean || abort.current || refreshingModels) return;
+    let clean = text.trim();
+    if (!clean || abort.current || refreshingModels || (session && session !== voiceSession.current)) return;
+    if (session && interruptedVoiceText.current) {
+      const continued = interruptedVoiceText.current + '\n' + clean;
+      if (continued.length <= (selectedProvider === 'ollama' ? 3500 : 8000)) clean = continued;
+      interruptedVoiceText.current = '';
+    }
     if (selectedProvider === 'ollama' && clean.length > 3500) {
       if (session && session===voiceSession.current) stopTalk('Local chat accepts up to 3,500 characters per message.');
       else setNotice('Local chat accepts up to 3,500 characters per message.');
@@ -246,9 +279,11 @@ export function WorkspaceConversation() {
     }
     const controller = new AbortController();
     abort.current = controller;
+    if (session) pendingVoiceText.current = clean;
     stopAudio();
     setBusy(true); setNotice(''); setPending(null); setInput('');
-    if (!confirmed) setHistory(previous => [...previous, { role: 'user' as const, text: clean }].slice(-40));
+    const userTurn: Turn = {role:'user', text:clean};
+    if (!confirmed) setHistory(previous => [...previous, userTurn].slice(-40));
     try {
       const last=context.current.filter(turn=>turn.role==='assistant').at(-1);
       const wantsWave=/^(?:convert (?:it|this|that|the last reply) (?:to|into) (?:audio|speech)|isko audio (?:mein |me )?(?:badlo|banao)|audio banao)[.!?]*$/i.test(clean);
@@ -275,7 +310,10 @@ export function WorkspaceConversation() {
           ...(modelChoice && {model: modelChoice}),
           history: context.current.slice(-12).map(turn => ({ role: turn.role, text: turn.text.slice(0, 1000) })) },
       });
-      if (!mounted.current || controller.signal.aborted) return;
+      if (!mounted.current || controller.signal.aborted) {
+        if (mounted.current && session) setHistory(previous => previous.filter(turn => turn !== userTurn));
+        return;
+      }
       if (reply.action_taken) void queries.invalidateQueries({ queryKey: ['runtime-control'] });
       const source = reply.intent === 'assistant_text'
         ? `${providerName[reply.data.provider as Provider] ?? 'Javo'} · ${reply.data.model}`
@@ -291,8 +329,8 @@ export function WorkspaceConversation() {
       }
     } catch (error) {
       if (!mounted.current) return;
-      setInput(current=>current||clean);
-      if (!confirmed) setHistory(previous => previous.slice(0, -1));
+      if (!session || !controller.signal.aborted) setInput(current=>current||clean);
+      if (!confirmed) setHistory(previous => previous.filter(turn => turn !== userTurn));
       if (controller.signal.aborted) {
         if (!session) setNotice('Request cancelled. Check runtime status for any control changes.');
       }
@@ -307,8 +345,11 @@ export function WorkspaceConversation() {
         }
       }
     } finally {
-      if (abort.current === controller) abort.current = null;
-      if (mounted.current) setBusy(false);
+      if (abort.current === controller) {
+        abort.current = null;
+        if (session) pendingVoiceText.current = '';
+        if (mounted.current) setBusy(false);
+      }
     }
   };
 
@@ -394,7 +435,6 @@ export function WorkspaceConversation() {
             if (spokenSession.current && spokenSession.current === voiceSession.current) {
               spokenSession.current = 0;
               setNotice('');
-              setListenRequest(value => value + 1);
             }
           }} onError={() => {
             if (spokenSession.current && spokenSession.current === voiceSession.current) stopTalk('Playback failed. Start a new voice chat to try again.');
@@ -466,10 +506,17 @@ export function WorkspaceConversation() {
       </div>}
 
       {voiceMode && <div className="javo-chat-voice">
-        <section className="javo-chat-notice space-y-2" aria-label="Live turn-taking">
+        <section className="javo-chat-notice space-y-2" aria-label="Hands-free voice chat">
           <h2 className="font-semibold">Voice chat</h2>
-          {sessionActive ? <Button onClick={() => stopTalk('Voice chat stopped.')}>Stop voice chat</Button> : <>
-            <p className="text-sm">Speak, pause for the reply, then speak again. Whisper transcribes on this PC. With Gemini, the transcript and reply text go to Google using your saved limits.</p>
+          {sessionActive ? <>
+            <HandsFreeConversation key={activeSession} language={language}
+              onSpeechStart={interruptTalk}
+              isPlaying={() => {const player = replyPlayer(); return !!player && !player.paused && !player.ended;}}
+              onTranscript={text => {if (voiceSession.current === activeSession) void send(text,false,false,activeSession);}}
+              onError={message => {if (voiceSession.current === activeSession) stopTalk(message);}} />
+            <Button onClick={() => stopTalk('Voice chat stopped.')}>Stop voice chat</Button>
+          </> : <>
+            <p className="text-sm">Start once and speak naturally. You can interrupt Javo by speaking. Whisper transcribes on this PC. With Gemini, the transcript and reply text go to Google using your saved limits.</p>
             <div className="flex flex-wrap gap-2">
               <Button disabled={busy || captureActive || !!input.trim() || refreshingModels || runtimeControl.data?.emergency_stopped || !voiceCapabilities.data?.speech_to_text || !configured('gemini') || !geminiBillingMode}
                 onClick={() => startTalk('gemini')}>Start Gemini voice chat</Button>
@@ -519,19 +566,15 @@ export function WorkspaceConversation() {
           Review transcript before sending
         </label>
         </fieldset>
-        <ConversationAudio language={language} busy={busy} onActiveChange={setCaptureActive} reviewTranscript={reviewTranscript} listenRequest={listenRequest}
+        {!sessionActive && <ConversationAudio language={language} busy={busy} onActiveChange={setCaptureActive} reviewTranscript={reviewTranscript}
           onStopPlayback={stopAudio}
           onTranscript={text => {
-            if (sessionActive) {
-              if (voiceSession.current) void send(text,false,false,voiceSession.current);
-              return;
-            }
             if (!reviewTranscript) {void send(text, false, true); return;}
             const combined = input.trim() ? input + '\n' + text : text;
             if (combined.length > 8000) {setNotice('The transcript and draft exceed the message limit. Shorten your draft and try again.'); return;}
             setInput(combined);
             setNotice('Transcript ready to edit and send.');
-          }} onError={message => voiceSession.current ? stopTalk(message) : setNotice(message)}/>
+          }} onError={setNotice}/>}
         <div className="flex flex-wrap gap-1">
           {['Runtime status', 'Pause autopilot', 'Resume autopilot', 'Emergency stop'].map(command =>
             <Button key={command} variant="ghost" disabled={busy || captureActive || sessionActive} onClick={() => void send(command, false, true)}>{command}</Button>)}
