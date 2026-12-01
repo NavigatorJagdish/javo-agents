@@ -135,7 +135,8 @@ async def test_total_timeout_and_cancellation_do_not_become_success(inventory, m
 
 
 def test_inventory_endpoint_requires_owner_and_has_no_generation_claim(owner_runtime, monkeypatch):
-    async def inventory():
+    async def inventory(*, start_managed):
+        assert start_managed is True
         return {"status": "model_missing", "generation_verified": False}
 
     monkeypatch.setattr(readiness, "check_local_model", inventory)

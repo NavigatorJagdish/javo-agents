@@ -7,6 +7,11 @@ const fs=require('node:fs');
   const browser=await chromium.launch({executablePath:process.env.JAVO_CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   try{
     const page=await browser.newPage({viewport:{width:1360,height:900}}),errors=[],writes=[];
+    let engineReady=false;
+    const localStatus=()=>({status:engineReady?'available':'installed',selected_model:'qwen2.5:0.5b',can_prepare:true,message:'Fixture local installation'});
+    await page.route('**/api/chat/local-status',route=>route.fulfill({json:localStatus()}));
+    await page.route('**/api/settings/ai-providers/ollama/check',route=>{engineReady=true;return route.fulfill({json:localStatus()});});
+    await page.route('**/api/voice/capabilities',route=>route.fulfill({json:{speech_to_text:true,text_to_speech:true,voices:[],effects:[],emotions:[]}}));
     page.on('pageerror',e=>errors.push(e.message));
     page.on('request',r=>{if(r.method()==='POST')writes.push(r.url());});
     await page.addInitScript(()=>{window.__spoken=[];window.speechSynthesis.speak=u=>window.__spoken.push(u.text);window.speechSynthesis.cancel=()=>{};});
@@ -14,6 +19,10 @@ const fs=require('node:fs');
     await page.getByLabel('Owner access token').fill(process.env.JAVO_OWNER_ACCESS_TOKEN);
     await page.getByRole('button',{name:'Connect / retry',exact:true}).click();
     await page.getByRole('heading',{name:'Local runtime',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Prepare Local Ollama',exact:true}).waitFor();
+    assert.equal(await page.locator('select[aria-label="Companion provider"] option[value="ollama"]').count(),0);
+    await page.getByRole('button',{name:'Prepare Local Ollama',exact:true}).click();
+    await page.locator('select[aria-label="Companion provider"] option[value="ollama"]').waitFor({state:'attached'});
     await page.getByRole('button',{name:'API setup',exact:true}).click();
     await page.getByRole('button',{name:'OpenAI API',exact:true}).click();
     assert.equal(await page.getByRole('checkbox',{name:'Choose openai model automatically',exact:true}).isChecked(),true);
@@ -114,7 +123,11 @@ const fs=require('node:fs');
     // Synthetic microphone frames verify pause detection, editable transcript and playback routing.
     await page.evaluate(()=>{
       window.__mockMicStops = 0;
-      navigator.mediaDevices.getUserMedia = async () => ({getTracks:()=>[{stop:()=>window.__mockMicStops++}]});
+      window.__mockMicStarts = 0;
+      navigator.mediaDevices.getUserMedia = async () => {
+        window.__mockMicStarts++;
+        return {getTracks:()=>[{stop:()=>window.__mockMicStops++}]};
+      };
       window.AudioContext = class {
         sampleRate = 16000;
         destination = {};
@@ -124,12 +137,13 @@ const fs=require('node:fs');
         createGain() { return {gain:{value:1},connect(){},disconnect(){}}; }
         createScriptProcessor() {
           const processor = {connect(){},disconnect(){},onaudioprocess:null};
-          queueMicrotask(()=>{
+          window.__deliverMic = ()=>{
             for (let frame=0; frame<25 && processor.onaudioprocess; frame++) {
               const samples = new Float32Array(1024).fill(frame<4 ? 0.05 : 0);
               processor.onaudioprocess({inputBuffer:{getChannelData:()=>samples}});
             }
-          });
+          };
+          if (!window.__manualMic) queueMicrotask(window.__deliverMic);
           return processor;
         }
       };
@@ -155,6 +169,32 @@ const fs=require('node:fs');
     await page.getByText(/Local Kokoro voice ready/).waitFor();
     assert.equal(writes.filter(url=>url.endsWith('/api/voice/gemini-speech')).length,2);
     console.log('VOICE_PAUSE_DETECTION_TRANSCRIPT_REVIEW_AND_LOCAL_PLAYBACK_OK (synthetic microphone and WAV)');
+
+    await page.evaluate(()=>{window.__manualMic=true;});
+    await page.unroute('**/api/voice/tts');
+    await page.route('**/api/voice/tts',route=>route.fulfill({contentType:'audio/wav',body:wave}));
+    await page.route('**/api/chat/message',route=>{
+      if (route.request().postDataJSON().provider!=='ollama') return route.continue();
+      return route.fulfill({json:{intent:'assistant_text',response_text:'Local fixture spoken reply.',action_taken:null,requires_confirmation:false,
+        data:{provider:'ollama',model:'qwen2.5:0.5b'}}});
+    });
+    for (const [action,voiceRoute] of [['Gemini','gemini-speech'],['local','tts']]) {
+      const starts = await page.evaluate(()=>window.__mockMicStarts);
+      const commands = writes.filter(url=>url.endsWith('/api/chat/command')).length;
+      await page.getByRole('button',{name:`Start ${action} voice chat`,exact:true}).click();
+      await page.getByText('Listening. Pause when you finish speaking.',{exact:true}).waitFor();
+      const output = page.waitForResponse(`**/api/voice/${voiceRoute}`);
+      await page.evaluate(()=>window.__deliverMic());
+      assert.equal((await output).status(),200);
+      await page.getByText(/voice ready\. Press Play/).waitFor();
+      await page.getByLabel('Generated reply audio').dispatchEvent('ended');
+      await page.waitForFunction(total=>window.__mockMicStarts===total,starts+2);
+      assert.equal(writes.filter(url=>url.endsWith('/api/chat/command')).length,commands);
+      await page.getByRole('button',{name:'Stop voice chat',exact:true}).click();
+      await page.getByText('Voice chat stopped.',{exact:true}).waitFor();
+      await page.waitForFunction(total=>window.__mockMicStops===total,starts+2);
+    }
+    console.log('GEMINI_AND_LOCAL_VOICE_SESSION_RELISTEN_AND_STOP_OK (fixtures)');
     await page.evaluate(()=>location.hash='/voice-studio');
     await page.getByRole('heading',{name:'Voice studio',exact:true}).waitFor();
     assert.equal(await page.getByLabel('Companion message').count(),0);

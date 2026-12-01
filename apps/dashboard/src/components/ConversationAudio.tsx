@@ -15,7 +15,7 @@ export function speakReply(text:string,language='hinglish'){
 
 type Recognition = {lang:string;interimResults:boolean;continuous:boolean;start:()=>void;stop:()=>void;abort:()=>void;onresult:((e:{results:{isFinal:boolean;0:{transcript:string}}[]})=>void)|null;onerror:(()=>void)|null;onend:(()=>void)|null};
 
-export function ConversationAudio({onTranscript,busy,onError,language,onActiveChange,onStopPlayback,reviewTranscript}:{onActiveChange?:(active:boolean)=>void;language:string;onTranscript:(text:string)=>void;busy:boolean;onError:(text:string)=>void;onStopPlayback:()=>void;reviewTranscript:boolean}){
+export function ConversationAudio({onTranscript,busy,onError,language,onActiveChange,onStopPlayback,reviewTranscript,listenRequest=0}:{onActiveChange?:(active:boolean)=>void;language:string;onTranscript:(text:string)=>void;busy:boolean;onError:(text:string)=>void;onStopPlayback:()=>void;reviewTranscript:boolean;listenRequest?:number}){
   const [listening,setListening]=useState(false),[browserConsent,setBrowserConsent]=useState(false),[engine,setEngine]=useState('local');
   const [transcribing,setTranscribing]=useState(false);
   const [requesting,setRequesting]=useState(false);
@@ -26,11 +26,25 @@ export function ConversationAudio({onTranscript,busy,onError,language,onActiveCh
   },[onActiveChange,listening,requesting,transcribing]);
   const live=useRef(true),sequence=useRef(0),stop=useRef<((discard?:boolean)=>void)|null>(null),abort=useRef<AbortController|null>(null);
   useEffect(()=>{live.current=true;return()=>{live.current=false;sequence.current++;stop.current?.(true);abort.current?.abort();window.speechSynthesis?.cancel();};},[]);
-  async function begin(){
+  const lastListenRequest=useRef(0);
+  const beginRef=useRef(begin);
+  beginRef.current=begin;
+  useEffect(()=>{
+    if(!listenRequest && lastListenRequest.current){
+      lastListenRequest.current=0;
+      sequence.current++;
+      stop.current?.(true);
+      abort.current?.abort();
+    }else if(listenRequest && listenRequest!==lastListenRequest.current && !busy && !listening && !requesting && !transcribing){
+      lastListenRequest.current=listenRequest;
+      void beginRef.current(true);
+    }
+  },[listenRequest,busy,listening,requesting,transcribing]);
+  async function begin(conversational=false){
     if(listening||busy||transcribing||stop.current)return;
     onStopPlayback();
     const attempt=++sequence.current;
-    if(engine==='browser'){
+    if(engine==='browser' && !conversational){
       if(!browserConsent){onError('Allow browser speech recognition first. Audio may be processed by your browser vendor.');return;}
       const Constructor=(window as unknown as {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition}).SpeechRecognition??(window as unknown as {webkitSpeechRecognition?:new()=>Recognition}).webkitSpeechRecognition;
       if(!Constructor){onError('Browser recognition is unavailable. Choose local Whisper, or type your message.');return;}
@@ -72,7 +86,7 @@ export function ConversationAudio({onTranscript,busy,onError,language,onActiveCh
         const chunk=e.inputBuffer.getChannelData(0).slice(0,rate*30-samples);
         chunks.push(chunk);
         samples+=chunk.length;
-        if(finishOnPause && chunk.length){
+        if((conversational || finishOnPause) && chunk.length){
           let energy=0;
           for(const sample of chunk)energy+=sample*sample;
           if(energy/chunk.length>=0.018**2){voicedSamples+=chunk.length;lastVoice=samples;}
@@ -97,6 +111,7 @@ export function ConversationAudio({onTranscript,busy,onError,language,onActiveCh
       if(live.current && attempt===sequence.current)setRequesting(false);
     }
   }
+  if(listenRequest)return <p role="status" className="text-sm">{requesting?'Waiting for microphone permission…':listening?'Listening. Pause when you finish speaking.':transcribing?'Transcribing locally…':'Microphone off while Javo replies.'}</p>;
   return <section className="space-y-3 rounded-2xl border border-slate-300 p-4 dark:border-white/15" aria-label="Voice conversation controls">
     <p className="text-sm">Record a turn and hear Javo’s reply in this conversation.</p>
     <label className="block text-sm">Recognition engine <select aria-label="Voice chat recognition" className="rounded border bg-white p-2 dark:bg-slate-900" value={engine} disabled={listening||transcribing||requesting} onChange={e=>setEngine(e.target.value)}><option value="local">Local Whisper (if configured)</option><option value="browser">Browser recognition</option></select></label>

@@ -148,6 +148,9 @@ async def lifespan(app: FastAPI):
     # Register cleanup before each start, including partially failed starts.
     # AsyncExitStack attempts all cleanups even if an earlier cleanup raises.
     async with AsyncExitStack() as cleanup:
+        from app.services.managed_ollama import service as local_ollama_service
+
+        cleanup.push_async_callback(local_ollama_service.stop)
         cleanup.push_async_callback(close_db)
         init_engine()
         await create_tables()

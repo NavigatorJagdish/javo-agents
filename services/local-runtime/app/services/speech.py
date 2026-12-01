@@ -20,6 +20,7 @@ from app.core.local_process import stop_local_process
 from app.core.provider_store import ProviderVault, VaultUnavailable
 from app.core.resource_manager import get_resource_manager, WorkAdmissionRefused
 from app.services.prosody import PROFILES
+from app.services.managed_ollama import model_root
 
 VOICES = [
     {'id': 'af_heart', 'speaker': 3, 'language': 'en', 'name': 'Heart · English'},
@@ -63,7 +64,17 @@ def vault():
 
 def configuration():
     try:
-        return SpeechConfiguration.model_validate(vault().read()['settings']).model_dump()
+        data = vault().read()['settings'].copy()
+        root = model_root()
+        if root:
+            for field, folder, operation in (
+                ('tts_model_dir', 'kokoro-int8-multi-lang-v1_0', 'tts'),
+                ('asr_model_dir', 'sherpa-onnx-whisper-tiny', 'asr'),
+            ):
+                candidate = root / 'speech' / folder
+                if field not in data and ready(str(candidate), operation):
+                    data[field] = str(candidate)
+        return SpeechConfiguration.model_validate(data).model_dump()
     except (ValueError, VaultUnavailable):
         raise HTTPException(503, 'Voice configuration is locked or damaged. Recover its original settings and key.') from None
 
@@ -186,10 +197,24 @@ async def synthesize(text, voice, speed, effect, emotion='neutral', emotion_stre
 
 
 async def interactive_speech(manager, operation):
-    try:
-        return await manager.run_interactive("voice-turn-" + str(uuid4()), operation, local_inference=True)
-    except WorkAdmissionRefused:
-        raise HTTPException(503, "Voice conversation is stopped or needs more free CPU or RAM.") from None
+    invoked = False
+
+    async def admitted():
+        nonlocal invoked
+        invoked = True
+        return await operation()
+
+    key = "voice-turn-" + str(uuid4())
+    for attempt in range(3):
+        try:
+            return await manager.run_interactive(key, admitted, local_inference=True)
+        except WorkAdmissionRefused:
+            if invoked:
+                raise
+            if manager._emergency_stopped or attempt == 2:
+                raise HTTPException(503, "Voice conversation is stopped or needs more free CPU or RAM.",
+                                    headers={"X-Javo-Admission": "not-started"}) from None
+            await asyncio.sleep(0.6)
 
 
 async def transcribe(data, language, *, interactive=False):

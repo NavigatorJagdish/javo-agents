@@ -7,7 +7,7 @@ import re
 
 import httpx
 
-from app.services import provider_settings
+from app.services import managed_ollama, provider_settings
 
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
 
@@ -22,13 +22,14 @@ def _canonical(name):
     return name if ":" in name.rsplit("/", 1)[-1] else name + ":latest"
 
 
-async def check_local_model():
+async def check_local_model(*, start_managed=False):
     result = {
         "status": "unavailable",
         "selected_model": None,
         "available_models": [],
         "more_models": False,
         "generation_verified": False,
+        "can_prepare": False,
         "checked_at": datetime.now(timezone.utc).isoformat(),
         "message": "Local Ollama could not be checked. Start it and retry.",
     }
@@ -49,6 +50,15 @@ async def check_local_model():
         }
     if not configuration["enabled"]:
         return {**result, "status": "disabled", "message": "The saved local provider is disabled."}
+    result["can_prepare"] = True
+    if endpoint == managed_ollama.ENDPOINT and managed_ollama.installed_engine():
+        if start_managed:
+            try:
+                await managed_ollama.service.start()
+            except (OSError, RuntimeError):
+                return {**result, "message": "Javo could not start local Ollama. Check the installation and loopback port."}
+        if not managed_ollama.service.running():
+            return {**result, "status": "installed", "message": "Local Ollama is installed. Start it to use local chat."}
     try:
         async with asyncio.timeout(3):
             async with _client() as client:

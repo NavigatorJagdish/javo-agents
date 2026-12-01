@@ -9,8 +9,9 @@ With this checkout's Python environment, preview the set first:
 python scripts/provision-local-models.py --model-root "$env:LOCALAPPDATA\JavoAgents\models"
 ```
 
-Add `--apply` to download or verify it. Windows development setup accepts
-`-InstallLocalModels` and an optional `-ModelRoot`. Add `--essentials` to the Python
+Add `--apply` to download or verify the models. Windows development setup accepts
+`-InstallLocalModels` to also install the pinned Ollama CPU runtime and an optional
+`-ModelRoot`. `-OllamaArchive` accepts a cached official archive. Add `--essentials` to the Python
 command for the smaller set. Use a dedicated cache outside the source
 repository. The installer checks SHA-256 and leaves a 2 GiB disk reserve.
 
@@ -21,10 +22,12 @@ repository. The installer checks SHA-256 and leaves a 2 GiB disk reserve.
 | 30 GiB and 8 threads or more | Balanced plus Qwen2.5 14B Q4. This covers nominal 32 GB systems with typical OS reservations. |
 | Below the Essentials threshold | Optional configured cloud providers |
 
-The cache layout was checked against the installed standalone Ollama
-v0.40.16. Point the standalone service's `OLLAMA_MODELS` at the selected root
-and start it when inference is needed. Select installed speech directories
-under the cache's `speech` subfolder in Voice Setup. Keep one model loaded and
+Windows setup defaults to `%LOCALAPPDATA%\JavoAgents\models`. When using a custom
+root, set `JAVO_LOCAL_AI_ROOT` to that folder before starting Javo. In Dashboard,
+**Prepare Local Ollama** starts the managed loopback service and checks the model
+inventory before offering it for chat. A standalone Ollama service can use the same
+cache via `OLLAMA_MODELS`. Speech uses the installed directories under `speech`
+unless the saved Voice Studio configuration selects other paths. Keep one model loaded and
 benchmark context length before increasing concurrency. GPU image/video
 weights and vector-store activation have separate compatibility checks.
 

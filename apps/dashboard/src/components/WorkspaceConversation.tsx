@@ -23,9 +23,16 @@ interface Reply {
 type Provider = 'gemini' | 'openai' | 'ollama';
 type VoiceOutput = 'device' | 'gemini' | 'kokoro';
 type GeminiBillingMode = 'free-test' | 'paid';
+type TalkProvider = 'ollama' | 'gemini';
+type LocalStatus = {status:string; selected_model:string|null; can_prepare:boolean; can_use_installation?:boolean; message:string};
 const providerName: Record<Provider, string> = { ollama:'Local Ollama', openai:'OpenAI', gemini:'Gemini' };
 export function WorkspaceConversation() {
   const [voiceMode, setVoiceMode] = useState(false);
+  const [listenRequest, setListenRequest] = useState(0);
+  const voiceSession = useRef(0);
+  const sessionSequence = useRef(0);
+  const spokenSession = useRef(0);
+  const sessionActive = listenRequest > 0;
   const [voiceOutput, setVoiceOutput] = useState<VoiceOutput>('device');
   const [voiceTone, setVoiceTone] = useState('calm');
   const [localTone, setLocalTone] = useState('neutral');
@@ -56,9 +63,17 @@ export function WorkspaceConversation() {
   const geminiBillingMode = geminiTest.data ? (geminiTest.data.enabled ? 'free-test' : 'paid') : null;
   const geminiVoiceConsent = geminiBillingMode !== null && geminiBillingMode === consentedVoiceMode;
   const configured = (name: string) => providers.data?.find(item => item.name === name && item.enabled && (name === 'ollama' || item.has_api_key));
+  const localStatus = useQuery({queryKey:['chat-local-status', configured('ollama')?.model], retry:false,
+    queryFn:()=>apiRequest<LocalStatus>('/api/chat/local-status')});
+  const localReady = localStatus.data?.status === 'available';
+  const [preparingLocal,setPreparingLocal] = useState(false);
+  const voiceCapabilities = useQuery({queryKey:['voice-capabilities'], enabled:voiceMode, retry:false,
+    queryFn:()=>apiRequest<{speech_to_text:boolean; text_to_speech:boolean}>('/api/voice/capabilities')});
+  const runtimeControl = useQuery({queryKey:['runtime-control'], retry:false,
+    queryFn:()=>apiRequest<{emergency_stopped:boolean}>('/api/security/autopilot-status')});
   const preferred = defaults.data?.default_ai_provider === 'ollama' ? 'ollama'
     : defaults.data?.default_ai_provider === 'openai' ? 'openai' : 'gemini';
-  const chosen: Provider = configured(preferred) ? preferred : configured('openai') ? 'openai' : 'gemini';
+  const chosen: Provider = configured(preferred) && (preferred !== 'ollama' || localReady) ? preferred : configured('openai') ? 'openai' : 'gemini';
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<Turn[]>([]);
   const [provider, setProvider] = useState<Provider | ''>('');
@@ -108,13 +123,56 @@ export function WorkspaceConversation() {
     if (history.length) transcriptEnd.current?.scrollIntoView({block: 'nearest'});
   }, [history]);
 
+  useEffect(() => {
+    if (runtimeControl.data?.emergency_stopped && voiceSession.current) stopTalk('Voice chat stopped by Emergency Stop.');
+  }, [runtimeControl.data?.emergency_stopped]);
+
   function stopAudio() {
+    spokenSession.current = 0;
     voiceAbort.current?.abort();
     window.speechSynthesis?.cancel();
     document.getElementById('workspace-reply-audio')?.querySelector('audio')?.pause();
   }
 
-  async function playConversationReply(text: string) {
+  function stopTalk(message: string) {
+    voiceSession.current = 0;
+    setListenRequest(0);
+    abort.current?.abort();
+    stopAudio();
+    setConsentedVoiceMode(null);
+    setNotice(message);
+  }
+
+  async function prepareLocal() {
+    setPreparingLocal(true);
+    try {
+      const installed = localStatus.data?.can_use_installation;
+      const result = await apiRequest<LocalStatus>(installed ? '/api/chat/use-installed-local' : '/api/settings/ai-providers/ollama/check',{method:'POST'});
+      if (installed) void providers.refetch();
+      const status = await localStatus.refetch();
+      if (mounted.current) setNotice(status.data?.status === 'available' ? 'Local Ollama is ready. Select it from the provider menu.' : result.message);
+    } catch (error) {
+      if (mounted.current) setNotice(errorText(error));
+    } finally {
+      if (mounted.current) setPreparingLocal(false);
+    }
+  }
+
+  function startTalk(target: TalkProvider) {
+    if (voiceSession.current || busy || captureActive || input.trim() || runtimeControl.data?.emergency_stopped) return;
+    if (!voiceCapabilities.data?.speech_to_text) return;
+    if (target === 'ollama' ? !localReady || !voiceCapabilities.data.text_to_speech : !configured('gemini') || !geminiBillingMode) return;
+    if (target !== selectedProvider) { resetConversation(); setProvider(target); setModelChoice(''); }
+    else stopAudio();
+    setVoiceOutput(target === 'ollama' ? 'kokoro' : 'gemini');
+    setConsentedVoiceMode(target === 'gemini' ? geminiBillingMode : null);
+    setPending(null);
+    setNotice('');
+    voiceSession.current = ++sessionSequence.current;
+    setListenRequest(1);
+  }
+
+  async function playConversationReply(text: string, session=0) {
     stopAudio();
     if (voiceOutput === 'device') {
       try { speakReply(text, language); setNotice('Reading the last reply using your device voice.'); }
@@ -123,11 +181,15 @@ export function WorkspaceConversation() {
     }
     const cloud = voiceOutput === 'gemini';
     if (cloud && (!geminiVoiceConsent || selectedProvider !== 'gemini' || !configured('gemini') || !geminiBillingMode)) {
-      setNotice('Select Gemini for chat and confirm Gemini voice in Voice controls to hear the reply.');
+      const message = 'Select Gemini for chat and confirm Gemini voice settings.';
+      if (session && session===voiceSession.current) stopTalk(message);
+      else setNotice(message);
       return;
     }
     if (text.length > 800) {
-      setNotice('Spoken replies accept up to 800 characters. Ask Javo for a shorter reply to hear it.');
+      const message = 'Spoken replies accept up to 800 characters. Ask Javo for a shorter reply.';
+      if (session && session===voiceSession.current) stopTalk(message);
+      else setNotice(message);
       return;
     }
     const controller = new AbortController();
@@ -150,10 +212,14 @@ export function WorkspaceConversation() {
       audioRef.current = URL.createObjectURL(audio);
       setAudioSource(cloud ? 'Gemini voice' : 'Local Kokoro voice');
       setAutoPlayAudio(true);
+      spokenSession.current = session;
       setAudioUrl(audioRef.current);
       setNotice((cloud ? 'Gemini voice' : 'Local Kokoro voice') + ' ready. Press Play if playback does not start.');
     } catch (error) {
-      if (mounted.current && !controller.signal.aborted) setNotice(errorText(error));
+      if (mounted.current && !controller.signal.aborted) {
+        if (session && session===voiceSession.current) stopTalk(errorText(error));
+        else setNotice(errorText(error));
+      }
     } finally {
       if (voiceAbort.current === controller) voiceAbort.current = null;
     }
@@ -170,11 +236,12 @@ export function WorkspaceConversation() {
     setAudioUrl('');
   }
 
-  const send = async (text: string, confirmed = false, controls = voiceMode) => {
+  const send = async (text: string, confirmed = false, controls = voiceMode, session=0) => {
     const clean = text.trim();
     if (!clean || abort.current || refreshingModels) return;
     if (selectedProvider === 'ollama' && clean.length > 3500) {
-      setNotice('Local chat accepts up to 3,500 characters per message.');
+      if (session && session===voiceSession.current) stopTalk('Local chat accepts up to 3,500 characters per message.');
+      else setNotice('Local chat accepts up to 3,500 characters per message.');
       return;
     }
     const controller = new AbortController();
@@ -186,7 +253,7 @@ export function WorkspaceConversation() {
       const last=context.current.filter(turn=>turn.role==='assistant').at(-1);
       const wantsWave=/^(?:convert (?:it|this|that|the last reply) (?:to|into) (?:audio|speech)|isko audio (?:mein |me )?(?:badlo|banao)|audio banao)[.!?]*$/i.test(clean);
       const wantsRead=/^(?:read (?:it|that|the last reply)(?: aloud)?|speak (?:it|that|the last reply))[.!?]*$/i.test(clean);
-      if(wantsWave||wantsRead){
+      if(!session && (wantsWave||wantsRead)){
         if(!last){setNotice('Send a message first, then ask to read or convert the reply.');return;}
         if(wantsRead || voiceOutput === 'gemini'){
           void playConversationReply(last.text);
@@ -204,7 +271,7 @@ export function WorkspaceConversation() {
       const reply = await apiRequest<Reply>(controls ? '/api/chat/command' : '/api/chat/message', {
         method: 'POST', signal: controller.signal,
         body: { transcript: clean, confirmed, provider:selectedProvider, language,
-          ...(controls && {spoken_reply: true}),
+          ...((controls || session) && {spoken_reply: true}),
           ...(modelChoice && {model: modelChoice}),
           history: context.current.slice(-12).map(turn => ({ role: turn.role, text: turn.text.slice(0, 1000) })) },
       });
@@ -220,16 +287,20 @@ export function WorkspaceConversation() {
       }
       if (reply.requires_confirmation) setPending(clean);
       if (voiceMode && !reply.requires_confirmation && (voiceOutput === 'device' || reply.intent === 'assistant_text')) {
-        void playConversationReply(reply.response_text);
+        void playConversationReply(reply.response_text,session);
       }
     } catch (error) {
       if (!mounted.current) return;
       setInput(current=>current||clean);
       if (!confirmed) setHistory(previous => previous.slice(0, -1));
-      if (controller.signal.aborted) setNotice('Request cancelled. Check runtime status for any control changes.');
+      if (controller.signal.aborted) {
+        if (!session) setNotice('Request cancelled. Check runtime status for any control changes.');
+      }
       else {
         const detail = error instanceof ApiError ? (error.detail as { detail?: unknown })?.detail : null;
-        setNotice(typeof detail === 'string' ? detail : 'Runtime unavailable. Connect to the local runtime and retry.');
+        const message = typeof detail === 'string' ? detail : 'Runtime unavailable. Connect to the local runtime and retry.';
+        if (session && session===voiceSession.current) stopTalk(message);
+        else setNotice(message);
         if (selectedProvider !== 'ollama' && error instanceof ApiError && (error.status === 404 || error.recovery === 'refresh-chat-models') && configured(selectedProvider)) {
           setModelChoice('');
           void refreshModels();
@@ -258,8 +329,8 @@ export function WorkspaceConversation() {
           <h1>Javo</h1>
         </div>
         <div className="javo-chat-top-actions">
-          <button type="button" onClick={() => {resetConversation(); setInput('');}} disabled={busy || captureActive}><Plus size={16}/> New chat</button>
-          <button type="button" disabled={busy || captureActive} aria-expanded={showSetup} onClick={() => {
+          <button type="button" onClick={() => {resetConversation(); setInput('');}} disabled={busy || captureActive || sessionActive}><Plus size={16}/> New chat</button>
+          <button type="button" disabled={busy || captureActive || sessionActive} aria-expanded={showSetup} onClick={() => {
             if (!showSetup) setSetupMode(selectedProvider === 'openai' ? 'openai' : 'gemini-free');
             setShowSetup(value => !value);
           }}><Settings2 size={16}/> API setup</button>
@@ -310,7 +381,7 @@ export function WorkspaceConversation() {
         {history.map((turn, index) => <article key={index} className={'javo-chat-turn ' + turn.role}>
           <p className="javo-chat-speaker">{turn.role === 'user' ? 'You' : turn.source ?? 'Javo'}</p>
           <p className="whitespace-pre-wrap break-words">{turn.text}</p>
-          {turn.role === 'assistant' && <button type="button" className="javo-chat-read" disabled={busy || captureActive}
+          {turn.role === 'assistant' && <button type="button" className="javo-chat-read" disabled={busy || captureActive || sessionActive}
             onClick={() => void playConversationReply(turn.text)}><Volume2 size={14}/> Read aloud</button>}
         </article>)}
         <div ref={transcriptEnd}/>
@@ -318,7 +389,16 @@ export function WorkspaceConversation() {
 
       {audioUrl && <div id="workspace-reply-audio" className="space-y-2">
         <p className="text-sm">{audioSource}</p>
-        <audio controls autoPlay={autoPlayAudio} src={audioUrl} aria-label="Generated reply audio"/>
+        <audio key={audioUrl} controls autoPlay={autoPlayAudio} src={audioUrl} aria-label="Generated reply audio"
+          onEnded={() => {
+            if (spokenSession.current && spokenSession.current === voiceSession.current) {
+              spokenSession.current = 0;
+              setNotice('');
+              setListenRequest(value => value + 1);
+            }
+          }} onError={() => {
+            if (spokenSession.current && spokenSession.current === voiceSession.current) stopTalk('Playback failed. Start a new voice chat to try again.');
+          }}/>
         <a className="text-sm underline" href={audioUrl} download="javo-reply.wav">Download reply WAV</a>
       </div>}
 
@@ -332,7 +412,7 @@ export function WorkspaceConversation() {
       <form className="workspace-composer javo-chat-composer" onSubmit={event => {event.preventDefault(); void send(input);}}>
         <label htmlFor="workspace-prompt" className="sr-only">Workspace prompt</label>
         <textarea id="workspace-prompt" aria-label="Companion message" placeholder="Message Javo…" rows={2}
-          value={input} maxLength={8000} disabled={busy || captureActive}
+          value={input} maxLength={8000} disabled={busy || captureActive || sessionActive}
           onChange={event => setInput(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -343,15 +423,15 @@ export function WorkspaceConversation() {
         <div className="workspace-composer-toolbar javo-chat-tools">
           <label className="workspace-mode-select">
             <span className="sr-only">Companion provider</span>
-            <select aria-label="Companion provider" value={selectedProvider} disabled={busy || captureActive || refreshingModels}
+            <select aria-label="Companion provider" value={selectedProvider} disabled={busy || captureActive || refreshingModels || sessionActive}
               onChange={event => {setProvider(event.target.value as Provider); setModelChoice(''); setModelRefreshError(''); setConsentedVoiceMode(null); resetConversation();}}>
               <option value="gemini">Gemini{geminiTest.data?.enabled ? ' · Free Tier test' : ''}</option>
               <option value="openai">OpenAI</option>
-              <option value="ollama">Local Ollama</option>
+              {(localReady || selectedProvider==='ollama') && <option value="ollama">Local Ollama</option>}
             </select>
           </label>
           {selectedProvider !== 'ollama' && configured(selectedProvider) && <label className="workspace-mode-select">
-            <select aria-label="Chat model" value={modelChoice} disabled={busy || captureActive || models.isPending || refreshingModels}
+            <select aria-label="Chat model" value={modelChoice} disabled={busy || captureActive || models.isPending || refreshingModels || sessionActive}
               onChange={event => setModelChoice(event.target.value)}>
               <option value="">{models.isPending || refreshingModels ? 'Loading models…' : (models.data?.recommended ? 'Auto · ' + models.data.recommended : 'Auto · no available model')}</option>
               {(models.data?.models ?? []).map(model => <option key={model.id} value={model.id} disabled={!model.selectable}>
@@ -361,19 +441,20 @@ export function WorkspaceConversation() {
           </label>}
           <label className="workspace-mode-select">
             <span className="sr-only">Companion language</span>
-            <select aria-label="Companion language" value={language} disabled={busy || captureActive} onChange={event => setLanguage(event.target.value)}>
+            <select aria-label="Companion language" value={language} disabled={busy || captureActive || sessionActive} onChange={event => setLanguage(event.target.value)}>
               <option value="hinglish">Hinglish</option><option value="hi">हिन्दी</option><option value="en">English</option>
             </select>
           </label>
           <div className="javo-chat-top-actions ml-auto">
             <button type="button" aria-pressed={voiceMode} disabled={busy} onClick={() => {
+              if (sessionActive) stopTalk('Voice chat stopped.');
               setVoiceMode(value => !value);
               setPending(null);
               stopAudio();
               if (voiceMode) {setVoiceOutput('device'); setConsentedVoiceMode(null);}
             }}><Mic size={17}/> Voice</button>
-            {busy ? <button className="workspace-submit" type="button" aria-label="Cancel" onClick={() => abort.current?.abort()}><Square size={16}/></button>
-              : <button className="workspace-submit" type="submit" aria-label="Send" disabled={!input.trim() || captureActive || refreshingModels}><ArrowUp size={20}/></button>}
+            {busy ? <button className="workspace-submit" type="button" aria-label="Cancel" onClick={() => sessionActive ? stopTalk('Voice chat stopped.') : abort.current?.abort()}><Square size={16}/></button>
+              : <button className="workspace-submit" type="submit" aria-label="Send" disabled={!input.trim() || captureActive || refreshingModels || sessionActive}><ArrowUp size={20}/></button>}
           </div>
         </div>
       </form>
@@ -385,6 +466,21 @@ export function WorkspaceConversation() {
       </div>}
 
       {voiceMode && <div className="javo-chat-voice">
+        <section className="javo-chat-notice space-y-2" aria-label="Live turn-taking">
+          <h2 className="font-semibold">Voice chat</h2>
+          {sessionActive ? <Button onClick={() => stopTalk('Voice chat stopped.')}>Stop voice chat</Button> : <>
+            <p className="text-sm">Speak, pause for the reply, then speak again. Whisper transcribes on this PC. With Gemini, the transcript and reply text go to Google using your saved limits.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={busy || captureActive || !!input.trim() || refreshingModels || runtimeControl.data?.emergency_stopped || !voiceCapabilities.data?.speech_to_text || !configured('gemini') || !geminiBillingMode}
+                onClick={() => startTalk('gemini')}>Start Gemini voice chat</Button>
+              <Button variant="secondary" disabled={busy || captureActive || !!input.trim() || refreshingModels || runtimeControl.data?.emergency_stopped || !voiceCapabilities.data?.speech_to_text || !voiceCapabilities.data?.text_to_speech || !localReady}
+                onClick={() => startTalk('ollama')}>Start local voice chat</Button>
+            </div>
+            {voiceCapabilities.isSuccess && !voiceCapabilities.data.speech_to_text && <p className="text-sm">Set up local Whisper in <Link className="underline" to="/voice-studio">Voice Studio</Link> to talk here.</p>}
+            {input.trim() && <p className="text-sm">Send or clear your draft before starting a voice chat.</p>}
+          </>}
+        </section>
+        <fieldset disabled={sessionActive} className="space-y-2">
         <label className="block text-sm">Spoken reply
           <select className="ml-2 rounded border bg-white p-2 dark:bg-slate-900" value={voiceOutput}
             disabled={busy || captureActive} onChange={event => {
@@ -422,24 +518,31 @@ export function WorkspaceConversation() {
           <input type="checkbox" checked={reviewTranscript} disabled={busy || captureActive} onChange={event => setReviewTranscript(event.target.checked)} />
           Review transcript before sending
         </label>
-        <ConversationAudio language={language} busy={busy} onActiveChange={setCaptureActive} reviewTranscript={reviewTranscript}
+        </fieldset>
+        <ConversationAudio language={language} busy={busy} onActiveChange={setCaptureActive} reviewTranscript={reviewTranscript} listenRequest={listenRequest}
           onStopPlayback={stopAudio}
           onTranscript={text => {
+            if (sessionActive) {
+              if (voiceSession.current) void send(text,false,false,voiceSession.current);
+              return;
+            }
             if (!reviewTranscript) {void send(text, false, true); return;}
             const combined = input.trim() ? input + '\n' + text : text;
             if (combined.length > 8000) {setNotice('The transcript and draft exceed the message limit. Shorten your draft and try again.'); return;}
             setInput(combined);
             setNotice('Transcript ready to edit and send.');
-          }} onError={setNotice}/>
+          }} onError={message => voiceSession.current ? stopTalk(message) : setNotice(message)}/>
         <div className="flex flex-wrap gap-1">
           {['Runtime status', 'Pause autopilot', 'Resume autopilot', 'Emergency stop'].map(command =>
-            <Button key={command} variant="ghost" disabled={busy || captureActive} onClick={() => void send(command, false, true)}>{command}</Button>)}
+            <Button key={command} variant="ghost" disabled={busy || captureActive || sessionActive} onClick={() => void send(command, false, true)}>{command}</Button>)}
         </div>
       </div>}
       <div className="javo-chat-footer">
         <span>{selectedProvider === 'ollama' ? (selected?.model || 'Enable Local Ollama and choose a Qwen model in Settings')
           : selected ? (modelChoice || models.data?.recommended || 'Choose an available chat model') : 'Connect a provider to start'} · {voiceMode ? 'Voice replies on' : 'Text replies'}</span>
-        {history.length > 0 && <button type="button" onClick={stopAudio}>Stop audio</button>}
+        {history.length > 0 && !sessionActive && <button type="button" onClick={stopAudio}>Stop audio</button>}
+        {(localStatus.data?.can_prepare || localStatus.data?.can_use_installation) && !localReady && <button type="button" disabled={preparingLocal || busy || captureActive || sessionActive}
+          onClick={() => void prepareLocal()}>{preparingLocal?'Starting local Ollama…':localStatus.data?.can_use_installation?'Use installed Local Ollama':'Prepare Local Ollama'}</button>}
         {selectedProvider === 'ollama' && <Link to="/settings">Local model settings</Link>}
         {selectedProvider !== 'ollama' && selected && <button type="button" disabled={busy || captureActive} onClick={() => {
           void refreshModels().catch(() => setNotice('Could not refresh the model list. Check the provider key and network.'));

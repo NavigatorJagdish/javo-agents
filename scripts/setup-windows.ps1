@@ -9,7 +9,8 @@
 [CmdletBinding()]
 param(
     [switch]$InstallLocalModels,
-    [string]$ModelRoot = (Join-Path $env:LOCALAPPDATA 'JavoAgents\models')
+    [string]$ModelRoot = (Join-Path $env:LOCALAPPDATA 'JavoAgents\models'),
+    [string]$OllamaArchive
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,7 +68,9 @@ if (Get-Command pnpm -ErrorAction SilentlyContinue) {
 }
 
 if ($InstallLocalModels) {
-    & $VenvPython (Join-Path $RepoRoot 'scripts\provision-local-models.py') --model-root $ModelRoot --apply
+    $LocalAIArgs = @((Join-Path $RepoRoot 'scripts\install-windows-local-ai.py'), '--model-root', $ModelRoot)
+    if ($OllamaArchive) { $LocalAIArgs += @('--archive', $OllamaArchive) }
+    & $VenvPython @LocalAIArgs
     if ($LASTEXITCODE -ne 0) {
         throw 'Local model provisioning did not complete.'
     }

@@ -16,6 +16,11 @@ LANGUAGES = {
 }
 
 
+def local_model_supported(model):
+    _, assets, _ = local_model_policy.select(psutil.virtual_memory().total, psutil.cpu_count() or 1)
+    return any(asset.model == "qwen2.5" and asset.name == model for asset in assets)
+
+
 def selected_provider(provider=None):
     if provider is not None:
         return provider
@@ -67,10 +72,9 @@ async def reply(text, history, provider=None, language="hinglish", *, model=None
         invoked = True
         if local:
             chosen = config["model"]
-            _, assets, _ = local_model_policy.select(psutil.virtual_memory().total, psutil.cpu_count() or 1)
-            if chosen not in {asset.name for asset in assets if asset.model != "nomic-embed-text"} or model not in (None, chosen):
+            if not local_model_supported(chosen) or model not in (None, chosen):
                 raise HTTPException(409, "Choose an installed Javo Qwen chat model supported by this PC in Settings.")
-            readiness = await model_readiness.check_local_model()
+            readiness = await model_readiness.check_local_model(start_managed=True)
             if readiness["status"] != "available" or readiness["selected_model"] != chosen:
                 raise HTTPException(503, "Start the local Ollama service and check the saved model in Settings.")
         else:

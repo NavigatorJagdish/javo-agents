@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from app.config import get_settings
 from app.core.provider_store import ProviderVault, VaultUnavailable
+from app.services import managed_ollama
 
 PROVIDERS = {"ollama", "gemini", "openai"}
 AI_FIELDS = {
@@ -28,11 +29,12 @@ def effective(saved: dict | None = None) -> dict:
     s = get_settings()
     if saved is None:
         saved = vault().read()
+    managed = bool(managed_ollama.installed_engine())
     providers = {
         "ollama": {
-            "enabled": False,
-            "model": s.ollama_default_model,
-            "base_url": s.ollama_base_url,
+            "enabled": managed,
+            "model": managed_ollama.MODEL if managed else s.ollama_default_model,
+            "base_url": managed_ollama.ENDPOINT if managed else s.ollama_base_url,
             "api_key": None,
         },
         "gemini": {

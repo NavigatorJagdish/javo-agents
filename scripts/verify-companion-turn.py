@@ -15,6 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ollama-port", type=int, default=11434)
     parser.add_argument("--speech-root", type=Path, required=True)
+    parser.add_argument("--managed-model-root", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     model = "qwen2.5:0.5b"
@@ -22,11 +23,19 @@ def main():
         "tts_model_dir": str((args.speech_root / "kokoro-int8-multi-lang-v1_0").resolve()),
         "asr_model_dir": str((args.speech_root / "sherpa-onnx-whisper-tiny").resolve()),
     }
-    with isolated_runtime() as (_, request):
-        request("/api/settings/ai-providers/ollama", {
-            "model": model, "base_url": f"http://127.0.0.1:{args.ollama_port}", "enabled": True,
-        }, method="PUT")
-        request("/api/voice/configuration", config, method="PUT")
+    with isolated_runtime(local_ai_root=args.managed_model_root) as (_, request):
+        if args.managed_model_root:
+            pending = request("/api/chat/local-status")
+            assert pending["status"] == "installed", pending
+            ready = request("/api/settings/ai-providers/ollama/check", {})
+            assert ready["status"] == "available", ready
+            capabilities = request("/api/voice/capabilities")
+            assert capabilities["speech_to_text"] and capabilities["text_to_speech"]
+        else:
+            request("/api/settings/ai-providers/ollama", {
+                "model": model, "base_url": f"http://127.0.0.1:{args.ollama_port}", "enabled": True,
+            }, method="PUT")
+            request("/api/voice/configuration", config, method="PUT")
         assert request("/api/security/autopilot-status")["paused"]
         began = time.monotonic()
         first_prompt = "Remember my project codename for this chat. It is Sunflower. Acknowledge in one short sentence."

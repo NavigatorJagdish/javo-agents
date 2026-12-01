@@ -240,7 +240,7 @@ def remove_provider_credentials(name: str) -> AIProviderInfo:
 async def check_local_provider() -> dict:
     from app.services.model_readiness import check_local_model
 
-    return await check_local_model()
+    return await check_local_model(start_managed=True)
 
 
 @router.post("/ai-providers/{name}/check")
