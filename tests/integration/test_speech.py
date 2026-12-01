@@ -88,11 +88,14 @@ def test_binary_speech_transcript_review_and_runtime_guards(owner_runtime, tmp_p
 @pytest.mark.asyncio
 async def test_neural_process_cancel_kills_child_and_scrubs_environment(monkeypatch):
     import asyncio
+    import os
+    import sys
     from app.services import speech
     monkeypatch.setenv('OPENAI_API_KEY', 'synthetic-private-key')
     monkeypatch.setenv('HTTP_PROXY', 'http://synthetic-private-proxy')
     began = asyncio.Event()
     class Process:
+        pid = 12345
         returncode = None
         killed = False
         async def communicate(self, data):
@@ -105,9 +108,23 @@ async def test_neural_process_cancel_kills_child_and_scrubs_environment(monkeypa
             return self.returncode
     child = Process()
     async def spawn(*args, **kwargs):
+        if sys.platform == 'win32' and os.path.basename(args[0]).lower() == 'taskkill.exe':
+            assert args[1:] == ('/PID', str(child.pid), '/T', '/F')
+            child.kill()
+            killer = Process()
+            killer.returncode = 0
+            return killer
         assert 'OPENAI_API_KEY' not in kwargs['env'] and 'HTTP_PROXY' not in kwargs['env']
         assert not any(k.startswith('JAVO_') for k in kwargs['env'])
         return child
+    if sys.platform != 'win32':
+        # A fake process must never consult or signal a real process group.
+        monkeypatch.setattr(os, 'getpgid', lambda pid: pid)
+        def kill_group(pid, _signal):
+            assert pid == child.pid
+            child.kill()
+
+        monkeypatch.setattr(os, 'killpg', kill_group)
     monkeypatch.setattr(asyncio, 'create_subprocess_exec', spawn)
     task = asyncio.create_task(speech.run_worker({'operation': 'tts'}))
     await asyncio.wait_for(began.wait(), 2)
