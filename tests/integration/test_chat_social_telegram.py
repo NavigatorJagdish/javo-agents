@@ -79,6 +79,10 @@ def test_plain_chat_works_while_automation_paused_and_never_speaks(
             },
         )
         assert second.status_code == 200
+        messages = official.chat_messages[provider]
+        texts = [row["content"] if provider == "openai" else row["parts"][0]["text"] for row in messages]
+        assert texts == ["Hello", first.json()["response_text"], "resume autopilot"]
+        assert [row["role"] for row in messages] == ["user", "assistant" if provider == "openai" else "model", "user"]
         assert client.get("/api/security/autopilot-status").json()["paused"] is True
         assert client.get("/api/settings/ai-usage").json()["total_requests"] == 2
 

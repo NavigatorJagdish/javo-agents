@@ -79,14 +79,21 @@ const fs=require('node:fs');
     await page.getByRole('button',{name:'Voice',exact:true}).click();
     await page.getByLabel('Voice chat recognition').selectOption('browser');
     await page.getByRole('checkbox',{name:/Allow browser recognition/}).check();
+    const turnsBefore = writes.filter(url=>url.endsWith('/api/chat/command')).length;
     await page.getByRole('button',{name:'Start voice chat',exact:true}).click();
-    await page.getByText('Fixture Gemini reply: voice follow-up',{exact:true}).waitFor();
+    await page.getByText('Transcript ready to edit and send.',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('Companion message').inputValue(),'voice follow-up');
+    assert.equal(writes.filter(url=>url.endsWith('/api/chat/command')).length,turnsBefore);
+    await page.getByLabel('Companion message').fill('edited voice follow-up');
+    await page.getByRole('button',{name:'Send',exact:true}).click();
+    await page.getByText('Fixture Gemini reply: edited voice follow-up',{exact:true}).waitFor();
     await page.getByText('Fixture Gemini reply: hello free tier',{exact:true}).waitFor();
-    assert.equal(await page.evaluate(()=>window.__spoken.at(-1)),'Fixture Gemini reply: voice follow-up');
+    assert.equal(await page.evaluate(()=>window.__spoken.at(-1)),'Fixture Gemini reply: edited voice follow-up');
     assert.equal(new URL(page.url()).hash,'#/');
     await page.getByLabel('Spoken reply').selectOption('gemini');
     await page.getByLabel('Gemini voice tone').selectOption('warm');
     await page.getByRole('checkbox',{name:/Send Gemini replies as text/}).check();
+    await page.getByRole('checkbox',{name:'Review transcript before sending',exact:true}).uncheck();
     const speech = page.waitForResponse(response => response.url().endsWith('/api/voice/gemini-speech'));
     await page.getByRole('button',{name:'Start voice chat',exact:true}).click();
     const generated = await speech;
@@ -103,6 +110,51 @@ const fs=require('node:fs');
     await page.getByText('Fixture Gemini reply: demo speech refusal',{exact:true}).waitFor();
     await page.getByText(/Provider quota or rate limit reached/).waitFor();
     assert.equal(writes.filter(url=>url.endsWith('/api/voice/gemini-speech')).length,2);
+
+    // Synthetic microphone frames verify pause detection, editable transcript and playback routing.
+    await page.evaluate(()=>{
+      window.__mockMicStops = 0;
+      navigator.mediaDevices.getUserMedia = async () => ({getTracks:()=>[{stop:()=>window.__mockMicStops++}]});
+      window.AudioContext = class {
+        sampleRate = 16000;
+        destination = {};
+        async resume() {}
+        async close() { this.state = 'closed'; }
+        createMediaStreamSource() { return {connect(){},disconnect(){}}; }
+        createGain() { return {gain:{value:1},connect(){},disconnect(){}}; }
+        createScriptProcessor() {
+          const processor = {connect(){},disconnect(){},onaudioprocess:null};
+          queueMicrotask(()=>{
+            for (let frame=0; frame<25 && processor.onaudioprocess; frame++) {
+              const samples = new Float32Array(1024).fill(frame<4 ? 0.05 : 0);
+              processor.onaudioprocess({inputBuffer:{getChannelData:()=>samples}});
+            }
+          });
+          return processor;
+        }
+      };
+    });
+    await page.route('**/api/voice/transcribe',route=>route.fulfill({json:{text:'locally transcribed draft'}}));
+    await page.unroute('**/api/voice/tts');
+    await page.route('**/api/voice/tts',route=>{
+      const body = route.request().postDataJSON();
+      assert.equal(body.text,'Fixture Gemini reply: locally transcribed draft');
+      assert.equal(body.conversation,true);
+      assert.equal(body.emotion,'curious');
+      return route.fulfill({contentType:'audio/wav',body:wave});
+    });
+    await page.getByLabel('Voice chat recognition').selectOption('local');
+    await page.getByLabel('Spoken reply').selectOption('kokoro');
+    await page.getByLabel('Local voice tone').selectOption('curious');
+    await page.getByRole('checkbox',{name:'Review transcript before sending',exact:true}).check();
+    await page.getByRole('button',{name:'Start voice chat',exact:true}).click();
+    await page.getByText('Transcript ready to edit and send.',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('Companion message').inputValue(),'locally transcribed draft');
+    assert.equal(await page.evaluate(()=>window.__mockMicStops),1);
+    await page.getByRole('button',{name:'Send',exact:true}).click();
+    await page.getByText(/Local Kokoro voice ready/).waitFor();
+    assert.equal(writes.filter(url=>url.endsWith('/api/voice/gemini-speech')).length,2);
+    console.log('VOICE_PAUSE_DETECTION_TRANSCRIPT_REVIEW_AND_LOCAL_PLAYBACK_OK (synthetic microphone and WAV)');
     await page.evaluate(()=>location.hash='/voice-studio');
     await page.getByRole('heading',{name:'Voice studio',exact:true}).waitFor();
     assert.equal(await page.getByLabel('Companion message').count(),0);

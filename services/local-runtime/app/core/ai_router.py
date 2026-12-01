@@ -45,6 +45,11 @@ class CloudActivationRequired(RuntimeError):
     """The saved local cloud activation or limits cannot admit generation."""
 
 
+def text_messages(prompt, system_prompt, history):
+    messages = [{"role": "system", "content": system_prompt}] if system_prompt else []
+    return [*messages, *(history or []), {"role": "user", "content": prompt}]
+
+
 class AIRouter:
     """Routes AI requests across Ollama, Gemini, and OpenAI-compatible providers."""
 
@@ -130,6 +135,8 @@ class AIRouter:
         classification: DataClassification = DataClassification.INTERNAL,
         fallback_to_local: bool = False,
         expected_api_key: str | None = None,
+        history: list[dict[str, str]] | None = None,
+        compact_local_chat: bool = False,
     ) -> AIResponse:
         """Route a text generation request with privacy firewall and budget checks."""
         configuration = provider_settings.effective()
@@ -148,8 +155,9 @@ class AIRouter:
 
         # Enforce privacy firewall before egress
         firewall = get_privacy_firewall()
+        previous = history or []
         decision = firewall.evaluate_egress(
-            data=f"{system_prompt or ''}\n{prompt}",
+            data="\n".join([system_prompt or "", *(turn["content"] for turn in previous), prompt]),
             provider=chosen_provider,
             classification=classification,
         )
@@ -171,6 +179,11 @@ class AIRouter:
             if system_prompt and decision.should_redact
             else system_prompt
         )
+        sanitized_history = [
+            {"role": turn["role"], "content": firewall.redact_pii(turn["content"]) if decision.should_redact else turn["content"]}
+            for turn in previous
+        ]
+        history_options = {"history": sanitized_history} if sanitized_history else {}
 
         # Enforce budget
         try:
@@ -228,7 +241,8 @@ class AIRouter:
             maximum = cost(
                 chosen_provider,
                 selected_model,
-                len((sanitized_prompt + (sanitized_system or "")).encode("utf-8")) + 2048,
+                sum(len(turn["content"].encode("utf-8")) for turn in sanitized_history)
+                + len((sanitized_prompt + (sanitized_system or "")).encode("utf-8")) + 2048,
                 max_tok,
                 test_estimate=gemini_test,
             )
@@ -247,15 +261,16 @@ class AIRouter:
         try:
             if chosen_provider == AIProvider.OLLAMA.value:
                 resp = await self._call_ollama(
-                    sanitized_prompt, sanitized_system, chosen_model, temperature, max_tok
+                    sanitized_prompt, sanitized_system, chosen_model, temperature, max_tok,
+                    **history_options, **({"compact_chat": True} if compact_local_chat else {}),
                 )
             elif chosen_provider == AIProvider.GEMINI.value:
                 resp = await self._call_gemini(
-                    sanitized_prompt, sanitized_system, selected_model, temperature, max_tok, config
+                    sanitized_prompt, sanitized_system, selected_model, temperature, max_tok, config, **history_options,
                 )
             elif chosen_provider == AIProvider.OPENAI.value:
                 resp = await self._call_openai(
-                    sanitized_prompt, sanitized_system, selected_model, temperature, max_tok, config
+                    sanitized_prompt, sanitized_system, selected_model, temperature, max_tok, config, **history_options,
                 )
             else:
                 raise ValueError("Unsupported AI provider")
@@ -293,20 +308,18 @@ class AIRouter:
         model: Optional[str],
         temperature: float,
         max_tokens: int,
+        *,
+        history: list[dict[str, str]] | None = None,
+        compact_chat: bool = False,
     ) -> AIResponse:
         settings = get_settings()
         override = self._provider_config("ollama")
         base_url = override.get("base_url", settings.ollama_base_url).rstrip("/")
         chosen_model = model or override.get("model", settings.ollama_default_model)
 
-        messages = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": prompt})
-
         payload = {
             "model": chosen_model,
-            "messages": messages,
+            "messages": text_messages(prompt, system_prompt, history),
             "stream": False,
             "options": {
                 "temperature": temperature,
@@ -314,6 +327,9 @@ class AIRouter:
             },
         }
 
+        if compact_chat:
+            payload["options"]["num_ctx"] = 4096
+            payload["keep_alive"] = 0
         async with httpx.AsyncClient(
             timeout=60.0, trust_env=False, follow_redirects=False
         ) as client:
@@ -350,6 +366,8 @@ class AIRouter:
         temperature: float,
         max_tokens: int,
         config: dict | None = None,
+        *,
+        history: list[dict[str, str]] | None = None,
     ) -> AIResponse:
         settings = get_settings()
         self._check_budget("gemini")
@@ -364,7 +382,10 @@ class AIRouter:
             f"{chosen_model}:generateContent"
         )
         body: dict[str, Any] = {
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "contents": [
+                {"role": "model" if turn["role"] == "assistant" else "user", "parts": [{"text": turn["content"]}]}
+                for turn in text_messages(prompt, None, history)
+            ],
             "generationConfig": {
                 "temperature": temperature,
                 "maxOutputTokens": max_tokens,
@@ -418,6 +439,8 @@ class AIRouter:
         temperature: float,
         max_tokens: int,
         config: dict | None = None,
+        *,
+        history: list[dict[str, str]] | None = None,
     ) -> AIResponse:
         settings = get_settings()
         self._check_budget("openai")
@@ -428,15 +451,10 @@ class AIRouter:
         base_url = override.get("base_url", settings.openai_base_url).rstrip("/")
         chosen_model = model or override.get("model", settings.openai_model)
 
-        messages = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": prompt})
-
         headers = {"Authorization": f"Bearer {api_key}"}
         payload = {
             "model": chosen_model,
-            "messages": messages,
+            "messages": text_messages(prompt, system_prompt, history),
             "max_completion_tokens": max_tokens,
             "store": False,
             "service_tier": "default",

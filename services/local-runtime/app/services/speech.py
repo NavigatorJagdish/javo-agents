@@ -160,7 +160,7 @@ async def run_worker(value):
         await asyncio.shield(cleanup)
 
 
-async def synthesize(text, voice, speed, effect, emotion='neutral', emotion_strength=0.6):
+async def synthesize(text, voice, speed, effect, emotion='neutral', emotion_strength=0.6, *, interactive=False):
     if not engine_compatible():
         raise HTTPException(501, 'Install the reviewed sherpa2 speech engine first. Legacy GPL frontend packages are not used by Javo.')
     cfg = configuration()
@@ -169,7 +169,7 @@ async def synthesize(text, voice, speed, effect, emotion='neutral', emotion_stre
     selected = next((v for v in VOICES if v['id'] == voice), None)
     if selected is None:
         raise HTTPException(422, 'Choose an available voice')
-    manager = require_capacity()
+    manager = get_resource_manager() if interactive else require_capacity()
     async def operation():
         with tempfile.TemporaryDirectory(prefix='javo-speech-') as folder:
             output = Path(folder) / 'speech.wav'
@@ -180,7 +180,16 @@ async def synthesize(text, voice, speed, effect, emotion='neutral', emotion_stre
             if not output.is_file() or output.stat().st_size > 8 * 1024 * 1024 or not 0 < result['seconds'] <= 90:
                 raise RuntimeError('Speech output exceeded its bound')
             return output.read_bytes()
+    if interactive:
+        return await interactive_speech(manager, operation)
     return await submit_speech(manager, operation)
+
+
+async def interactive_speech(manager, operation):
+    try:
+        return await manager.run_interactive("voice-turn-" + str(uuid4()), operation, local_inference=True)
+    except WorkAdmissionRefused:
+        raise HTTPException(503, "Voice conversation is stopped or needs more free CPU or RAM.") from None
 
 
 async def transcribe(data, language, *, interactive=False):
@@ -192,17 +201,7 @@ async def transcribe(data, language, *, interactive=False):
         raise HTTPException(501, 'Install and select the local Whisper model directory in Voice setup first.')
     manager = get_resource_manager() if interactive else require_capacity()
 
-    def check_interactive_capacity():
-        metrics = manager.get_metrics()
-        settings = get_settings()
-        if (metrics.memory_available_mb < manager.profile.memory_headroom_mb
-                or metrics.memory_percent > settings.memory_limit_percent
-                or metrics.cpu_percent > settings.cpu_limit_percent):
-            raise HTTPException(503, "Local speech recognition needs more available CPU or memory.")
-
     async def operation():
-        if interactive:
-            check_interactive_capacity()
         with tempfile.TemporaryDirectory(prefix='javo-transcribe-') as folder:
             source = Path(folder) / 'recording.wav'
             source.write_bytes(data)
@@ -213,8 +212,5 @@ async def transcribe(data, language, *, interactive=False):
             return {'text': result['text'], 'language': language, 'source': 'Whisper tiny · local',
                     'requires_review': True, 'actions_executed': False}
     if interactive:
-        try:
-            return await manager.run_interactive("voice-turn-" + str(uuid4()), operation)
-        except WorkAdmissionRefused:
-            raise HTTPException(503, "Voice conversation is stopped or busy.") from None
+        return await interactive_speech(manager, operation)
     return await submit_speech(manager, operation)

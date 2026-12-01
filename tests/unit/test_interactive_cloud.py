@@ -87,6 +87,24 @@ async def test_parent_cancel_cleans_registered_cloud_request(tmp_path, monkeypat
 
 
 @pytest.mark.asyncio
+async def test_local_interaction_reserves_worker_capacity_and_respects_headroom(tmp_path, monkeypatch):
+    manager = ResourceManager(ControlStateStore(str(tmp_path / "control.json")))
+    metrics = SimpleNamespace(memory_available_mb=manager.profile.memory_headroom_mb, memory_percent=10, cpu_percent=0)
+    monkeypatch.setattr(manager, "get_metrics", lambda: metrics)
+    manager.resume()
+
+    async def generate():
+        assert not manager.can_accept_work()[0]
+        return "local response"
+
+    assert await manager.run_interactive("local", generate, local_inference=True) == "local response"
+    assert manager.can_accept_work()[0]
+    metrics.memory_available_mb = manager.profile.memory_headroom_mb - 1
+    with pytest.raises(WorkAdmissionRefused, match="CPU or RAM"):
+        await manager.run_interactive("blocked-local", generate, local_inference=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("outcome", ["unknown_usage", "failure"])
 async def test_cloud_unknown_usage_or_outcome_never_records_fake_zero(
     tmp_path, monkeypatch, outcome

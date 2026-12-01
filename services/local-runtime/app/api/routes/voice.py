@@ -67,6 +67,7 @@ class TTSRequest(BaseModel):
         "neutral", "happy", "curious", "playful", "funny", "angry", "calm", "sad", "laugh"
     ] = "neutral"
     emotion_strength: float = Field(default=0.6, ge=0, le=1, allow_inf_nan=False, strict=True)
+    conversation: bool = Field(default=False, strict=True)
 
 
 @router.get("/capabilities")
@@ -132,6 +133,10 @@ async def process_voice_command(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> VoiceCommandResponse:
+    return await dispatch_voice_command(body, request, session)
+
+
+async def dispatch_voice_command(body, request, session, *, workspace_chat=False) -> VoiceCommandResponse:
     """Use an exact control grammar; free text has no tools or action dispatch."""
     text = body.transcript.strip()
     command = text.casefold().rstrip(".!?।").strip()
@@ -181,7 +186,7 @@ async def process_voice_command(
             response_text="Use Content to review the exact snapshot before scheduling a simulation or a real post.",
         )
 
-    if body.provider in {"openai", "gemini"}:
+    if workspace_chat or body.provider in {"openai", "gemini"}:
         from app.services.chat import reply
 
         return VoiceCommandResponse(
@@ -287,7 +292,8 @@ async def text_to_speech(body: TTSRequest, request: Request):
         data = await _await_connected(
             request,
             speech.synthesize(
-                body.text, body.voice, body.speed, body.effect, body.emotion, body.emotion_strength
+                body.text, body.voice, body.speed, body.effect, body.emotion, body.emotion_strength,
+                interactive=body.conversation,
             ),
         )
         return Response(

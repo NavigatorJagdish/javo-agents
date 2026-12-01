@@ -21,6 +21,7 @@ class OfficialServices:
         self.openai_generation_error = None
         self.openai_empty_response = False
         self.openai_models = ['gpt-6-luna']
+        self.chat_messages = {}
         self.reject_openai_list = False
         self.gemini_models = [["gemini-2.5-flash-lite"]]
         self.missing_gemini_models = set()
@@ -57,7 +58,12 @@ class OfficialServices:
                 if self.openai_empty_response:
                     return result({"choices": [{"message": {"content": None}}], "usage": None})
                 value = json.loads(request.content)
-                data = json.loads(value["messages"][-1]["content"])
+                messages = value["messages"]
+                if messages[0]["role"] == "system" and "For follow-ups, carry forward" in messages[0]["content"]:
+                    self.chat_messages["openai"] = messages[1:]
+                    data = {"user_message": messages[-1]["content"], "previous_turns": messages[1:-1]}
+                else:
+                    data = json.loads(messages[-1]["content"])
                 assert value.get("store") is False
                 instruction = data.get("instruction", "")
                 if instruction.startswith("From the supplied campaign brief,"):
@@ -110,7 +116,14 @@ class OfficialServices:
                         }],
                         "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 5},
                     })
-                data = json.loads(value["contents"][0]["parts"][0]["text"])
+                contents = value["contents"]
+                latest = contents[-1]["parts"][0]["text"]
+                system = value.get("systemInstruction", {}).get("parts", [{}])[0].get("text", "")
+                if "For follow-ups, carry forward" in system:
+                    self.chat_messages["gemini"] = contents
+                    data = {"user_message": latest}
+                else:
+                    data = json.loads(latest)
                 return result(
                     {
                         "candidates": [

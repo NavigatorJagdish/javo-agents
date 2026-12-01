@@ -1,4 +1,4 @@
-"""Cloud-first text chat; no speech generation or tool dispatch on ordinary messages."""
+"""Desktop text chat with an explicitly selected local or cloud provider."""
 
 from typing import Literal
 from fastapi import APIRouter, Request
@@ -8,13 +8,13 @@ from app.services import chat
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
-from app.api.routes.voice import process_voice_command
+from app.api.routes.voice import dispatch_voice_command
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
 class ChatRequest(VoiceCommandRequest):
-    provider: Literal["openai", "gemini"] | None = None
+    provider: Literal["openai", "gemini", "ollama"] | None = None
     confirmed: bool = Field(default=False, exclude=True)
 
 
@@ -28,6 +28,7 @@ async def message(body: ChatRequest, request: Request):
             body.provider,
             body.language,
             model=body.model,
+            spoken=body.spoken_reply,
         ),
     )
 
@@ -39,4 +40,4 @@ async def command(
     value = body.model_dump(exclude={"confirmed"})
     value["confirmed"] = body.confirmed
     value["provider"] = chat.selected_provider(body.provider)
-    return await process_voice_command(VoiceCommandRequest(**value), request, session)
+    return await dispatch_voice_command(VoiceCommandRequest(**value), request, session, workspace_chat=True)

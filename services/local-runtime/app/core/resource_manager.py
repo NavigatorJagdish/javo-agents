@@ -57,6 +57,7 @@ class ResourceManager:
         self._emergency_stopped = state.emergency_stopped
         self._paused = state.paused
         self._closing = False
+        self._local_interactive = False
         self._loop = None
         self._resume_event: Optional[asyncio.Event] = None
 
@@ -126,6 +127,8 @@ class ResourceManager:
             return False, "System is in emergency stop state"
         if self._paused or self._closing:
             return False, "System is paused or shutting down"
+        if self._local_interactive:
+            return False, "Local conversation is using the worker capacity"
         settings = get_settings()
         metrics = self.get_metrics()
         if metrics.cpu_percent > settings.cpu_limit_percent:
@@ -139,18 +142,24 @@ class ResourceManager:
             return False, "Execution queue is full"
         return True, "OK"
 
-    async def run_interactive(
-        self, task_id: str, coro_factory: Callable[[], Awaitable[Any]]
-    ) -> Any:
-        """Bound lightweight cloud chat and short speech independently from paused automation.
-
-        Emergency stop/shutdown still cancel the registered operation. This is
-        not admission for local inference, media rendering, publishing or autonomous jobs.
-        """
+    def _check_interactive_capacity(self, local_inference: bool) -> None:
         if self._emergency_stopped or self._closing:
             raise WorkAdmissionRefused("Interactive chat is stopped")
-        if self.get_metrics().memory_available_mb < 128:
+        metrics = self.get_metrics()
+        if not local_inference and metrics.memory_available_mb < 128:
             raise WorkAdmissionRefused("Not enough memory for an API request")
+        if local_inference:
+            settings = get_settings()
+            if (metrics.memory_available_mb < self.profile.memory_headroom_mb
+                    or metrics.memory_percent > settings.memory_limit_percent
+                    or metrics.cpu_percent > settings.cpu_limit_percent):
+                raise WorkAdmissionRefused("Local conversation needs more free CPU or RAM")
+
+    async def run_interactive(
+        self, task_id: str, coro_factory: Callable[[], Awaitable[Any]], *, local_inference: bool = False,
+    ) -> Any:
+        """Bound owner-initiated conversation independently from paused automation."""
+        self._check_interactive_capacity(local_inference)
         if not hasattr(self, "_interactive_pending"):
             self._interactive_pending = set()
             self._interactive_slot = asyncio.Semaphore(1)
@@ -160,21 +169,24 @@ class ResourceManager:
         execution = None
         try:
             async with self._interactive_slot:
-                if self._emergency_stopped or self._closing:
-                    raise WorkAdmissionRefused("Interactive chat is stopped")
-                if self.get_metrics().memory_available_mb < 128:
-                    raise WorkAdmissionRefused("Not enough memory for an API request")
-                execution = asyncio.create_task(coro_factory())
-                self._executions[task_id] = execution
-                self._active_tasks.add(task_id)
-                result = await execution
-                if self._emergency_stopped or self._closing:
-                    raise RuntimeError("Interactive response stopped")
-                return result
+                self._check_interactive_capacity(local_inference)
+                if local_inference and self._pending_ids:
+                    raise WorkAdmissionRefused("An automation worker already holds capacity")
+                self._local_interactive = local_inference
+                try:
+                    execution = asyncio.create_task(coro_factory())
+                    self._executions[task_id] = execution
+                    self._active_tasks.add(task_id)
+                    result = await execution
+                    if self._emergency_stopped or self._closing:
+                        raise RuntimeError("Interactive response stopped")
+                    return result
+                finally:
+                    if execution and not execution.done():
+                        execution.cancel()
+                        await asyncio.gather(execution, return_exceptions=True)
+                    self._local_interactive = False
         finally:
-            if execution and not execution.done():
-                execution.cancel()
-                await asyncio.gather(execution, return_exceptions=True)
             self._executions.pop(task_id, None)
             self._active_tasks.discard(task_id)
             self._interactive_pending.discard(task_id)

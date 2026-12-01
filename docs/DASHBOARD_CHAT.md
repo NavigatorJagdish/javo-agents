@@ -2,7 +2,7 @@
 
 1. Quit the running desktop app from its tray menu and reopen the existing Javo launcher to load the updated Dashboard.
 2. Open **Dashboard → API setup** and choose **OpenAI API**, **Gemini API** or **Gemini Free Tier**. For the Free Tier path, paste a Gemini key from a [Google AI Studio](https://aistudio.google.com/api-keys) project on the Free tier without active billing. Confirm the project status and choose **Save and enable Gemini test**. The app stores the key encrypted.
-3. Send a short message in the Dashboard composer. Try a follow-up, then turn on **Voice** to talk in the same conversation. Local microphone recognition uses configured Whisper. Browser recognition is available on supported devices after you allow it. **Spoken reply** lets you choose the device voice or Gemini voice.
+3. Send a short message in the Dashboard composer. Try a follow-up, then turn on **Voice** to talk in the same conversation. With local Whisper, **Finish when I pause** ends a spoken turn after a short silence, and the transcript is ready to edit before you send it. Browser recognition requires its own consent. **Spoken reply** lets you choose device voice, local Kokoro or Gemini voice.
 4. To use Gemini voice, select Gemini as the chat provider, pick a tone and confirm sending the reply text to Google. Finish each microphone turn before the reply. Gemini receives the reply text for speech synthesis. You can play or save the generated WAV in the conversation. For local WAV creation, choose device voice and ask to “convert the last reply to audio”, or use Voice Studio.
 5. In **AI Team**, select a role, supply a brief and queue its report. Resume the runtime for queued work. **Workflows → Use image and video briefs** runs two specialists in sequence. After reviewing the saved checkpoint, open each result in Creation Studio with **Use as image brief** or **Use as video brief**. Rendering requires a working local ComfyUI service and the matching models.
 
@@ -21,6 +21,14 @@ OpenAI can list models for a valid key before that project's generation is avail
 AI Team has 28 API-backed report roles and two local summary roles. The API roles use the supplied brief and save editable reports. Budget Guardian reads the usage ledger, and Goal Persistence reads the selected saved goal. Publication, release, device, security and integration reports describe evidence and suggested checks. To perform an action, use its dedicated screen and review controls.
 
 Saved workflow nodes with an explicit provider retain that selection. New AI Prompt nodes use the default API provider and can invoke an enabled specialist. Graphs authored with unsupported legacy nodes remain editable. The new-node toolbar shows runnable node types. A queued Gemini workflow or specialist request requires a fresh review if its test or paid mode changes.
+
+### Use local chat and voice
+
+1. Start the separately installed Ollama service on loopback and enable **Local Ollama** in **Settings**. Set the saved model to an installed Javo Qwen from the [hardware-based setup](setup/LOCAL_AI_SETUP.md). On the 8 GB class, use `qwen2.5:0.5b`. Check the saved model in Settings. Ollama's `OLLAMA_NO_CLOUD=1` keeps the service itself in local-only mode.
+2. Pick **Local Ollama** in the Dashboard provider menu. Typed messages retain recent turns in this tab. New chat or changing providers clears that conversation context. Local text, pronunciation and transcription use bounded CPU/RAM admission even while automation is paused. Emergency stop still blocks them.
+3. Configure the installed Whisper and Kokoro model folders in Voice Studio. In Dashboard **Voice**, use **Local Whisper** for input and **Local Kokoro voice** for playback. You can choose a prosody preset and hear the reply in the same conversation. The microphone stops at the end of each recorded turn.
+
+The [OpenJarvis source](https://github.com/open-jarvis/OpenJarvis/tree/3b143af865cdc6db7af914c2a70b00229e2a9bd1) was the reference for role-separated conversation history and finishing recording on a pause. Javo implements these patterns in its existing code and runs its existing providers. The hosted website remains an interactive draft preview.
 
 [Social account and Telegram setup](CHAT_SOCIAL_TELEGRAM_SETUP.md) still uses the existing connection screens.
 
