@@ -277,6 +277,33 @@ def test_reviewed_api_publication_and_mode_binding_no_replay(owner_runtime, offi
         )
         if platform == "youtube":
             assert official.uploaded == b"synthetic reviewed media bytes"
+            assert official.youtube_requested_visibility == "private"
+
+
+@pytest.mark.parametrize("readback", ["public", "unlisted", None])
+def test_youtube_private_upload_requires_matching_visibility_readback(
+    owner_runtime, official, readback
+):
+    factory, _ = owner_runtime
+    with factory() as client:
+        account = app_and_account(client, "youtube")
+        assert connect(client, account, "youtube").status_code == 200
+        client.post("/api/security/resume")
+        identifier, fp = schedule(client, account, "youtube")
+        prefix = "/api/content/schedule/" + identifier
+        payload = {"mode": "live", "fingerprint": fp}
+        assert client.post(prefix + "/approve", json=payload).status_code == 200
+
+        official.youtube_readback_visibility = readback
+        assert client.post(prefix + "/publish", json=payload).status_code == 502
+        assert official.youtube_requested_visibility == "private"
+        assert client.get(prefix + "/receipt").json()["status"] == "unknown"
+        calls = len(official.calls)
+        assert client.post(prefix + "/publish", json=payload).status_code == 409
+        assert not any(
+            method in {"POST", "PUT"} and path == "/upload/youtube/v3/videos"
+            for method, _, path in official.calls[calls:]
+        )
 
 
 def test_unconfirmed_publication_is_durable_and_not_resent(owner_runtime, official):

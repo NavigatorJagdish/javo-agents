@@ -233,6 +233,7 @@ async def publish(snapshot, token, attempt_id, media, guard=None):
         size = media.tell()
         media.seek(0)
         mime = mimetypes.guess_type(snapshot["file_path"])[0] or "video/mp4"
+        expected_visibility = options.get("privacyStatus", "private")
         started = await send(
             "POST",
             "https://www.googleapis.com/upload/youtube/v3/videos",
@@ -249,7 +250,7 @@ async def publish(snapshot, token, attempt_id, media, guard=None):
                     "description": caption[:5000],
                 },
                 "status": {
-                    "privacyStatus": options.get("privacyStatus", "private"),
+                    "privacyStatus": expected_visibility,
                     "selfDeclaredMadeForKids": bool(options.get("madeForKids", False)),
                 },
             },
@@ -294,10 +295,14 @@ async def publish(snapshot, token, attempt_id, media, guard=None):
             or items[0].get("snippet", {}).get("channelId") != target
         ):
             raise HTTPException(502, "YouTube upload ownership could not be independently verified")
+        video_status = items[0].get("status")
+        if (
+            not isinstance(video_status, dict)
+            or video_status.get("privacyStatus") != expected_visibility
+        ):
+            raise HTTPException(502, "YouTube upload visibility could not be independently verified")
         return {
             "id": identifier,
-            "status": "published"
-            if items[0].get("status", {}).get("uploadStatus") == "processed"
-            else "submitted",
+            "status": "published" if video_status.get("uploadStatus") == "processed" else "submitted",
         }
     raise HTTPException(422, "Unsupported publishing destination")

@@ -26,6 +26,8 @@ class OfficialServices:
         self.gemini_models = [["gemini-2.5-flash-lite"]]
         self.missing_gemini_models = set()
         self.youtube_channels = ["UC_SYNTHETIC"]
+        self.youtube_requested_visibility = None
+        self.youtube_readback_visibility = "private"
         self.gemini_generation = []
         self.gemini_speech = []
         self.uploaded = b""
@@ -191,6 +193,8 @@ class OfficialServices:
                 )
             if path == "/upload/youtube/v3/videos":
                 if request.method == "POST":
+                    payload = json.loads(await request.aread())
+                    self.youtube_requested_visibility = payload["status"].get("privacyStatus")
                     return result(
                         {},
                         headers={
@@ -206,7 +210,14 @@ class OfficialServices:
                             {
                                 "id": "synthetic_video",
                                 "snippet": {"channelId": "UC_SYNTHETIC"},
-                                "status": {"uploadStatus": "processed", "privacyStatus": "private"},
+                                "status": {
+                                    "uploadStatus": "processed",
+                                    **(
+                                        {"privacyStatus": self.youtube_readback_visibility}
+                                        if self.youtube_readback_visibility is not None
+                                        else {}
+                                    ),
+                                },
                             }
                         ]
                     }
