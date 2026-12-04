@@ -1,4 +1,7 @@
 fastapi>=0.115.0
+# FastAPI 0.165.1 still passes positional logger arguments removed in 1.46.
+# Keep the last CI-verified API version until upstream is compatible.
+opentelemetry-api==1.45.3
 uvicorn[standard]>=0.32.0
 pydantic>=2.9.0
 pydantic-settings>=2.6.0
