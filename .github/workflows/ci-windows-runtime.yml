@@ -151,4 +151,41 @@ jobs:
           ./scripts/verify-windows-installer.ps1 -Installer $setups[0].FullName
       - name: Report development package hashes
         shell: pwsh
-        run: Get-ChildItem -LiteralPath "apps/windows/release" -File -Filter "*.exe" | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize
+        run: |
+          Get-ChildItem -LiteralPath "apps/windows/release" -File -Filter "*.exe" |
+            Get-FileHash -Algorithm SHA256 | ForEach-Object {
+              "{0} *{1}" -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path)
+            }
+      - name: Stage verified Windows development installer
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          JAVO_TESTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: pwsh
+        run: |
+          $release = "apps/windows/release"
+          $installers = @(Get-ChildItem -LiteralPath $release -File -Filter "JavoAgents-*-x64.exe" | Where-Object Name -NotLike "*Portable*")
+          if ($installers.Count -ne 1) { throw "Expected exactly one verified NSIS installer." }
+          $installer = $installers[0]
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash *$($installer.Name)" | Set-Content -LiteralPath (Join-Path $release "SHA256SUMS.txt") -Encoding utf8NoBOM
+          @(
+            "Unsigned development installer. Not a public release."
+            "PR head or dispatched commit: $env:JAVO_TESTED_HEAD_SHA"
+            "Tested checkout: $env:GITHUB_SHA"
+            "Signature status: $((Get-AuthenticodeSignature -LiteralPath $installer.FullName).Status)"
+            "GitHub Actions run: $env:GITHUB_RUN_ID (attempt $env:GITHUB_RUN_ATTEMPT)"
+            "CI verified install, uninstall, and reinstall with an isolated test profile."
+          ) | Set-Content -LiteralPath (Join-Path $release "BUILD-EVIDENCE.txt") -Encoding utf8NoBOM
+      - name: Retain Windows development installer
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: javo-windows-unsigned-test-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            apps/windows/release/JavoAgents-*-x64.exe
+            !apps/windows/release/JavoAgents-Portable-*-x64.exe
+            apps/windows/release/SHA256SUMS.txt
+            apps/windows/release/BUILD-EVIDENCE.txt
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
