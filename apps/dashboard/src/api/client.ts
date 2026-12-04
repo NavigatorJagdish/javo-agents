@@ -13,8 +13,25 @@ function resolveApiBaseUrl(): string {
 }
 
 export const API_BASE_URL = resolveApiBaseUrl();
+export const IS_ANDROID_WORKSPACE = typeof window !== 'undefined' &&
+  window.location.origin === 'http://127.0.0.1:8796' && new URLSearchParams(window.location.search).get('mobile') === 'usb';
 let ownerToken = '';
+let desktopRuntimePort = 8000;
 export function setOwnerToken(token: string): void { ownerToken = token; }
+export function setDesktopRuntimePort(port: number): void {
+  if (Number.isInteger(port) && port > 0 && port <= 65535) desktopRuntimePort = port;
+}
+export function workflowRuntimeEndpoint(): string {
+  if (IS_ANDROID_WORKSPACE) return `http://127.0.0.1:${desktopRuntimePort}`;
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(API_BASE_URL) ? API_BASE_URL : 'http://127.0.0.1:8000';
+}
+
+function reportMobileDisconnect(status: number, detail: unknown) {
+  if (IS_ANDROID_WORKSPACE && ownerToken && status === 401 &&
+      (detail as { detail?: unknown } | null)?.detail === 'Local authorization required') {
+    window.dispatchEvent(new Event('javo-mobile-disconnected'));
+  }
+}
 
 // Audio/artifact requests keep the same private in-memory authorization boundary.
 export async function apiMediaRequest(path: string, options: RequestInit = {}): Promise<Response> {
@@ -23,6 +40,7 @@ export async function apiMediaRequest(path: string, options: RequestInit = {}): 
   } });
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
+    reportMobileDisconnect(response.status, detail);
     throw new ApiError(response.status, 'Media request failed', detail);
   }
   return response;
@@ -103,6 +121,7 @@ export async function apiRequest<T>(
     } catch {
       detail = await response.text().catch(() => null);
     }
+    reportMobileDisconnect(response.status, detail);
     throw new ApiError(
       response.status,
       `API request failed (${response.status}): ${response.statusText}`,

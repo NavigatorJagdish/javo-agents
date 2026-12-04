@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.core.http_boundary import LocalHttpBoundary
 import app.core.private_access_log  # noqa: F401 - callback query redaction
@@ -26,6 +27,7 @@ from app.config import get_settings
 from app.core.resource_manager import get_resource_manager
 from app.core.scheduler import scheduler
 from app.core.local_auth import is_valid_owner_token, require_local_owner
+from app.core.mobile_access import CODE_SECONDS, MOBILE_ORIGIN, SESSION_SECONDS, mobile_access
 from app import database as db
 from app.database import close_db, create_tables, init_engine
 from app.models.agent import AgentDefinition, AgentStatus
@@ -42,6 +44,10 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger("javo.main")
+
+
+class MobilePairingExchange(BaseModel):
+    code: str = Field(min_length=16, max_length=16, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class WebSocketManager:
@@ -272,6 +278,28 @@ def create_app() -> FastAPI:
     async def auth_status() -> dict[str, bool]:
         token = get_settings().owner_access_token
         return {"configured": bool(token and len(token.get_secret_value()) >= 32)}
+
+    @application.post("/api/mobile-access/code", tags=["auth"])
+    async def prepare_android_code(request: Request):
+        if not is_valid_owner_token(request.headers.get("authorization")):
+            raise HTTPException(403, "Generate a test code from the Windows Dashboard.")
+        return {"code": mobile_access.create_code(), "expires_in": CODE_SECONDS}
+
+    @application.delete("/api/mobile-access", tags=["auth"])
+    async def revoke_android_access(request: Request):
+        if not is_valid_owner_token(request.headers.get("authorization")):
+            raise HTTPException(403, "Revoke mobile access from the Windows Dashboard.")
+        mobile_access.revoke()
+        return {"disconnected": True}
+
+    @application.post("/auth/mobile/exchange", tags=["auth"])
+    async def exchange_android_code(payload: MobilePairingExchange, request: Request):
+        if request.headers.get("origin") != MOBILE_ORIGIN:
+            raise HTTPException(403, "Open the Javo Android app to connect.")
+        token = mobile_access.exchange(payload.code)
+        if token is None:
+            raise HTTPException(401, "Pairing code is invalid, expired, or already used.")
+        return {"access_token": token, "expires_in": SESSION_SECONDS, "runtime_port": settings.port}
 
     @application.get("/", tags=["root"])
     async def root() -> dict[str, Any]:

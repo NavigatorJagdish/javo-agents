@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { ProviderEditor, type ProviderInfo } from '../components/ProviderEditor';
 import {GeminiTestSetup} from '../components/GeminiTestSetup';
 import {CloudActivation} from '../components/CloudActivation';
+import {AndroidAccess} from '../components/AndroidAccess';
 import { apiRequest, ApiError } from '../api/client';
 import { Sun, Moon, Database, Download, Info } from 'lucide-react';
 import { Card, Button } from '@javo/design-system';
@@ -55,6 +56,7 @@ export const Settings: React.FC = () => {
         </h1>
       </div>
 
+      <AndroidAccess />
       {/* Theme */}
       <Card variant="default">
         <h2 className="text-base font-semibold text-slate-900 dark:text-white mb-3">

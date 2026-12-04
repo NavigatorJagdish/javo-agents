@@ -6,7 +6,7 @@ import tempfile
 
 from starlette.responses import JSONResponse
 
-from app.core.local_auth import is_valid_owner_token
+from app.core.local_auth import is_valid_workspace_token
 from app.config import get_settings
 
 
@@ -33,12 +33,13 @@ class LocalHttpBoundary:
             "/docs/oauth2-redirect",
         } or path.startswith("/dashboard/")
         public = public or (method == "GET" and path == "/oauth/return")
+        public = public or (method == "POST" and path == "/auth/mobile/exchange")
         mcp = path.rstrip("/") == "/api/integrations/mcp"
         if (
             not public
             and not mcp
             and method != "OPTIONS"
-            and not is_valid_owner_token(headers.get("authorization"))
+            and not is_valid_workspace_token(headers.get("authorization"))
         ):
             configured = get_settings().owner_access_token
             code = 503 if not configured or len(configured.get_secret_value()) < 32 else 401
@@ -59,6 +60,8 @@ class LocalHttpBoundary:
         )
         if mcp:
             limit = 32768
+        elif path == "/auth/mobile/exchange":
+            limit = 2048
         try:
             size = int(headers.get("content-length", "0"))
             if size < 0:

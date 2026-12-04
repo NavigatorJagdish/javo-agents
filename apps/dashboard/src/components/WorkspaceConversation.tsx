@@ -131,6 +131,14 @@ export function WorkspaceConversation() {
     if (runtimeControl.data?.emergency_stopped && voiceSession.current) stopTalk('Voice chat stopped by Emergency Stop.');
   }, [runtimeControl.data?.emergency_stopped]);
 
+  useEffect(() => {
+    const pause = () => {
+      if (voiceSession.current) stopTalk('Voice chat stopped when Javo went into the background.');
+    };
+    window.addEventListener('javo-mobile-background', pause);
+    return () => window.removeEventListener('javo-mobile-background', pause);
+  }, []);
+
   function stopAudio() {
     spokenSession.current = 0;
     voiceAbort.current?.abort();

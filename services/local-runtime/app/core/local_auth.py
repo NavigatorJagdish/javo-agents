@@ -5,6 +5,7 @@ import secrets
 from fastapi import HTTPException, Request
 
 from app.config import get_settings
+from app.core.mobile_access import mobile_access
 
 
 def is_valid_owner_token(header: str | None) -> bool:
@@ -21,6 +22,10 @@ async def require_local_owner(request: Request) -> dict:
     configured = get_settings().owner_access_token
     if not configured or len(configured.get_secret_value()) < 32:
         raise HTTPException(503, "Local access is not configured. Start with the secure launcher.")
-    if not is_valid_owner_token(request.headers.get("authorization")):
+    if not is_valid_workspace_token(request.headers.get("authorization")):
         raise HTTPException(401, "Local authorization required", headers={"WWW-Authenticate": "Bearer"})
     return {"user_id": "local-owner", "role": "admin"}
+
+
+def is_valid_workspace_token(header: str | None) -> bool:
+    return is_valid_owner_token(header) or mobile_access.accepts(header)

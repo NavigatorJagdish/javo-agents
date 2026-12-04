@@ -57,7 +57,7 @@ External tools use [scoped reviewed integrations](docs/CREATOR_AND_INTEGRATIONS.
 and original [n8n workflow templates](docs/N8N_WORKFLOWS.md). Catalog entries are
 not activated runtimes. See the [license boundary](docs/THIRD_PARTY_BOUNDARY.md)
 and [current defensive review](docs/security/SECURITY_REVIEW_20261120.md).
-Android, full workflows/analytics, additional live connectors, live timers and complete
+Standalone mobile, full workflows/analytics, additional live connectors, live timers and complete
 specialist functionality remain under development. See [evidence](docs/REBUILD_STATUS.md).
 
 ## Architecture
@@ -65,7 +65,7 @@ specialist functionality remain under development. See [evidence](docs/REBUILD_S
 - **Local Runtime (`services/local-runtime/`)**: Python FastAPI backend with SQLite async persistence, APScheduler job recovery, Privacy Firewall, multi-provider AI Router (Ollama / Gemini / OpenAI-compatible), and 29 specialized agents coordinated by `MasterAgent`.
 - **Dashboard (`apps/dashboard/`)**: React + TypeScript + Tailwind CSS desktop dashboard with visual node-based workflow editor.
 - **Desktop Shell (`apps/windows/`)**: Electron wrapper for Windows with system tray controls and emergency stop.
-- **Mobile Companion (`apps/android/`)**: Companion source under development; complete device pairing and end-user functionality remain unverified.
+- **Android Workspace (`apps/android/workspace/`)**: Privately sideloaded test app with the same Dashboard and a short-lived USB session to the Windows runtime. See the [Android test guide](docs/ANDROID_WORKSPACE_TEST.md).
 
 ## Quick Start (Backend)
 

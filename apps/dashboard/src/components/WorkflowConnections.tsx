@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Button, Card, Modal } from '@javo/design-system';
-import { API_BASE_URL, apiRequest, type AccountDto } from '../api/client';
+import { apiRequest, workflowRuntimeEndpoint, type AccountDto } from '../api/client';
 import { SocialApiConnection } from './SocialApiConnection';
 import reviewedWorkflow from '../../../../integrations/n8n-reviewed-drafting.json?raw';
 import readStatus from '../../../../integrations/n8n-read-status.json?raw';
@@ -47,12 +47,8 @@ export function SocialConnectionsPanel() {
   </Card>;
 }
 
-const localEndpoint = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(API_BASE_URL)
-  ? API_BASE_URL
-  : 'http://127.0.0.1:8000';
-
 function download(filename: string, workflow: string, workflowId?: string) {
-  const copy = workflow.replaceAll('http://127.0.0.1:8000', localEndpoint)
+  const copy = workflow.replaceAll('http://127.0.0.1:8000', workflowRuntimeEndpoint())
     .replaceAll('REPLACE_WITH_SAVED_JAVO_WORKFLOW_ID', workflowId ?? 'REPLACE_WITH_SAVED_JAVO_WORKFLOW_ID');
   const url = URL.createObjectURL(new Blob([copy], { type: 'application/json' }));
   const link = document.createElement('a');
