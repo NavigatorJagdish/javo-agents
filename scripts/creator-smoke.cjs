@@ -16,8 +16,31 @@ const {randomUUID} = require('node:crypto');
       const response=await page.request.fetch(base+route,{method,headers:extra,...(data===undefined?{}:{data})});
       assert(response.ok(), 'Actual API refused '+route+' with '+response.status()); return response.json();
     };
-    const auth=async()=>{await page.getByLabel('Owner access token').fill(process.env.JAVO_OWNER_ACCESS_TOKEN);await page.getByRole('button',{name:'Connect / retry'}).click();await page.getByLabel('Owner access token').waitFor({state:'detached'});};
-    await page.goto(process.env.JAVO_SMOKE_URL); await auth();
+    const auth = async (afterFill = () => {}) => {
+      await page.getByLabel('Owner access token').fill(process.env.JAVO_OWNER_ACCESS_TOKEN);
+      afterFill();
+      await page.getByRole('button', { name: 'Connect / retry', exact: true }).click();
+      await page.getByLabel('Owner access token').waitFor({ state: 'detached' });
+    };
+    // Exercise a real unauthenticated probe finishing after the user types.
+    // Do not mock either health response or bypass the owner form.
+    let releaseProbe;
+    const probeGate = new Promise(resolve => { releaseProbe = resolve; });
+    const holdInitialProbe = async route => {
+      if (!route.request().headers().authorization) await probeGate;
+      await route.continue();
+    };
+    await page.route('**/api/health/', holdInitialProbe);
+    try {
+      await Promise.all([
+        page.waitForRequest(request => new URL(request.url()).pathname === '/api/health/' && !request.headers().authorization),
+        page.goto(process.env.JAVO_SMOKE_URL, { waitUntil: 'domcontentloaded' }),
+      ]);
+      await auth(releaseProbe);
+    } finally {
+      releaseProbe();
+      await page.unroute('**/api/health/', holdInitialProbe);
+    }
     await page.evaluate(()=>{location.hash='/voice-studio';});
     await page.getByRole('heading',{name:'Voice studio',exact:true}).waitFor();
     await page.getByText('Local model setup',{exact:true}).click();

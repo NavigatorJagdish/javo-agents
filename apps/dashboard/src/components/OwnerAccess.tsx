@@ -22,7 +22,11 @@ export function OwnerAccess({ children }: { children: ReactNode }) {
       setOwnerToken('');
       setMessage(IS_ANDROID_WORKSPACE ? 'Could not connect. Check the USB connection and enter a fresh code from the Windows app.' : 'Runtime unavailable or authorization required. Start the desktop app, or enter the owner token configured for your local runtime.');
     }
-    finally { setBusy(false); setToken(''); }
+    finally {
+      setBusy(false);
+      // The initial probe can finish after the owner has started typing.
+      if (event) setToken('');
+    }
   }
   useEffect(() => {
     if (!IS_ANDROID_WORKSPACE) { void connect(); return; }
