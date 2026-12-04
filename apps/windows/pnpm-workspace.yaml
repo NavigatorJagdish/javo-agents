@@ -1,3 +1,7 @@
 overrides:
   # Current builder consumers use the named matcher API retained in11.
   'minimatch@>=9 <11': 11.0.9
+  'cross-spawn@>=7 <7.1.2': 7.1.2
+  'tar@>=7 <8.1.0': 8.1.0
+patchedDependencies:
+  node-gyp@12.4.0: patches/node-gyp@12.4.0.patch
