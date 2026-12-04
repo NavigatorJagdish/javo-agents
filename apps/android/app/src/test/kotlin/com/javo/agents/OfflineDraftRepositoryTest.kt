@@ -47,8 +47,8 @@ class OfflineDraftRepositoryTest {
         val store = FakeDraftStore()
         var desktopOnline = false
         val uploader = object : RemoteDraftUploader {
-            override suspend fun uploadPending(drafts: List<DraftEntity>): List<String> =
-                if (desktopOnline) drafts.map { it.id } else emptyList()
+            override suspend fun uploadPending(drafts: List<DraftEntity>): Boolean =
+                desktopOnline && drafts.isNotEmpty()
         }
         val repo = OfflineDraftRepository(store, uploader)
 
