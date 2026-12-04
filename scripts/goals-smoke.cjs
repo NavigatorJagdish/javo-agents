@@ -28,8 +28,36 @@ const assert = require('node:assert/strict');
     await page.getByLabel('Constraints', { exact: true }).fill('Zero spending');
     await page.getByLabel('Stopping conditions', { exact: true }).fill('Owner requests stop');
     await page.getByLabel('Goal deadline (IST)', { exact: true }).fill('2026-12-31');
-    await page.getByRole('button', { name: 'Save goal', exact: true }).click();
-    await page.getByRole('heading', { name: 'Local goal browser evidence', exact: true }).waitFor();
+    // Capture only event/validation metadata from this isolated smoke profile.
+    const createEvents = [];
+    const isGoalCreate = request => request.method() === 'POST' &&
+      /^\/api\/goals\/?$/.test(new URL(request.url()).pathname);
+    page.on('request', request => { if (isGoalCreate(request)) createEvents.push('request'); });
+    page.on('requestfailed', request => {
+      if (isGoalCreate(request)) createEvents.push('request failed: ' + (request.failure()?.errorText || 'unknown'));
+    });
+    page.on('response', response => {
+      if (isGoalCreate(response.request())) createEvents.push('response ' + response.status());
+    });
+    const dialog = page.getByRole('dialog', { name: 'Create goal', exact: true });
+    const save = dialog.getByRole('button', { name: 'Save goal', exact: true });
+    await save.evaluate(button => {
+      button.form?.addEventListener('submit', () => { document.documentElement.dataset.javoGoalSmokeSubmit = 'yes'; }, { once: true });
+    });
+    try {
+      await save.click();
+      await page.getByRole('heading', { name: 'Local goal browser evidence', exact: true }).waitFor();
+    } catch (failure) {
+      const form = await page.evaluate(() => ({
+        submitted: document.documentElement.dataset.javoGoalSmokeSubmit === 'yes',
+        invalid: Array.from(document.querySelectorAll('[role="dialog"] form :invalid'))
+          .map(field => ({ label: field.labels?.[0]?.innerText.trim(), message: field.validationMessage })),
+        alerts: Array.from(document.querySelectorAll('[role="dialog"] [role="alert"]'))
+          .map(alert => alert.textContent?.trim()),
+      })).catch(() => null);
+      console.error('GOAL_CREATE_DIAGNOSTICS', JSON.stringify({ form, createEvents, pageErrorCount: errors.length }));
+      throw failure;
+    }
     await page.getByLabel('Measured value', { exact: true }).fill('150');
     await page.getByLabel('Measurement source', { exact: true }).fill('Manually checked account report');
     await page.getByRole('button', { name: 'Save measurement', exact: true }).click();
