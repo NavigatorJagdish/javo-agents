@@ -40,8 +40,10 @@ const path = require('node:path');
       const state = await page.evaluate(() => window.javoDesktop.getRuntimeStatus());
       assert.equal(state.running, true, state.lastError || 'Backend is not ready');
       await page.evaluate(() => { location.hash = '/settings'; });
-      await page.getByLabel('gemini model', { exact: true }).waitFor();
       await page.getByText('Storage protection: windows-user', { exact: true }).waitFor();
+      // A fresh Settings mount defaults to automatic model selection.
+      await page.getByRole('checkbox', { name: 'Choose gemini model automatically', exact: true }).uncheck();
+      await page.getByLabel('gemini model', { exact: true }).waitFor();
       if (restart) {
         assert.equal(state.paused, true);
         assert.equal(state.emergencyStopped, true, 'Restart lost emergency-stop state');
