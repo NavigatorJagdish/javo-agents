@@ -186,6 +186,8 @@ engine.dispose()
                     "module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)\n"
                     "fixtures=module.OfficialServices();httpx.AsyncClient=fixtures.client\n"
                 )
+                if args.scenario == "connections":
+                    bootstrap += 'fixtures.youtube_channels=["UCabcdefghijklmnopqrstuv"]\n'
                 if args.scenario == "chat-eval":
                     bootstrap += "from app.services import provider_settings as p\n"
                 if args.scenario not in ("connections", "first-client"):
