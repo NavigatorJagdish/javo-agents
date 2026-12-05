@@ -46,7 +46,7 @@ Outbound long polling needs no public desktop port. Groups and unpaired senders 
 ## 4. Connect Facebook, Instagram and YouTube
 
 1. Open **Accounts → Official API developer app setup**. Configure your own official developer application. App secrets are encrypted. Saving a username creates only a local planning record.
-2. Use **Add account record**, choose the platform, then **Connect official API** on that account.
+2. Use **Add account record** and choose the platform. For YouTube select **Connect YouTube** on the saved record. The dialog shows Google OAuth setup if the client is missing and asks for the exact channel ID starting with `UC`, not the `@handle`. For Facebook and Instagram use **Connect official API**.
 3. Prefer **Prepare official sign-in**, then follow the official Google/Facebook link and consent. Alternatively use a valid platform-issued user/Page token in the masked token form. YouTube API keys alone cannot authorize uploads.
 4. Supply the exact Page/Instagram/channel ID if there are multiple eligible destinations. Javo checks app identity, granted scopes and owned remote identity before saving a verified connection.
 5. Recheck the connection before publishing. Removing local credentials does not revoke consent at the provider; use the provider's account settings when revocation is needed.

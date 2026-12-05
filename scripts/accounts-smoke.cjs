@@ -1,4 +1,4 @@
-// Real local HTTP/SQLite and built UI; no OAuth, tokens or platform requests.
+// Real local HTTP/SQLite and built UI. Prepare OAuth locally; never follow the link, consent, or call providers.
 const { chromium } = require(process.env.JAVO_PLAYWRIGHT_MODULE || 'playwright-core');
 const assert = require('node:assert/strict');
 
@@ -43,6 +43,31 @@ const assert = require('node:assert/strict');
     await page.getByRole('heading', { name: 'Saved browser account', exact: true }).waitFor();
     await page.getByText('No saved credentials', { exact: true }).waitFor();
     await page.getByText('Not connected', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Connect YouTube', exact: true }).click();
+    const connect = page.getByRole('dialog');
+    await connect.getByRole('heading', { name: 'Google OAuth setup for YouTube', exact: true }).waitFor();
+    const prepare = connect.getByRole('button', { name: 'Prepare official sign-in', exact: true });
+    assert.equal(await prepare.isEnabled(), false, 'Sign-in must require a configured app');
+    await connect.getByLabel('youtube client ID', { exact: true }).fill('synthetic-test.apps.googleusercontent.com');
+    await connect.getByRole('button', { name: 'Save youtube developer app', exact: true }).click();
+    await connect.getByLabel('youtube client ID', { exact: true }).waitFor({ state: 'detached' });
+    const remote = connect.getByLabel('Remote platform account ID', { exact: true });
+    await remote.fill('@incorrect-kind');
+    assert.equal(await prepare.isEnabled(), false, 'A handle cannot substitute for the exact channel ID');
+    await remote.fill('UCabcdefghijklmnopqrstuv');
+    const consentRequest = page.waitForRequest(request => request.url().includes('/oauth/initiate') && request.method() === 'POST');
+    await prepare.click();
+    assert.equal((await consentRequest).postDataJSON().remote_id, 'UCabcdefghijklmnopqrstuv');
+    const link = connect.getByRole('link', { name: 'Continue with Google', exact: true });
+    await link.waitFor();
+    const consent = new URL(await link.getAttribute('href'));
+    assert.equal(consent.origin, 'https://accounts.google.com');
+    assert.equal(consent.pathname, '/o/oauth2/v2/auth');
+    assert.equal(consent.searchParams.get('code_challenge_method'), 'S256');
+    assert(consent.searchParams.get('scope').includes('youtube.upload'));
+    await remote.fill('UC1234567890123456789012');
+    await link.waitFor({ state: 'detached' });
+    await connect.getByRole('button', { name: 'Close modal', exact: true }).click();
     await page.getByRole('button', { name: 'Brand profile', exact: true }).click();
     await page.getByLabel('Brand name', { exact: true }).fill('Persisted browser brand');
     await page.getByLabel('Brand voice', { exact: true }).fill('Clear Hinglish');

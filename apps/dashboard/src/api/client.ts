@@ -66,6 +66,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
 export type AccountPlatform = 'youtube' | 'instagram' | 'facebook' | 'twitter' | 'tiktok' | 'linkedin' | 'pinterest' | 'threads' | 'telegram' | 'other';
 export interface AccountDto {
   id: string;
+  platform_user_id?: string | null;
   platform: AccountPlatform;
   username: string;
   display_name: string | null;

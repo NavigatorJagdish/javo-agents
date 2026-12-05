@@ -105,7 +105,7 @@ export const Accounts: React.FC = () => {
   function saved() { setCreating(false); setEditing(null); void refresh(); addToast('Account saved', 'The unconnected record is saved locally.', 'success'); }
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div><h1 className="font-display text-2xl sm:text-3xl font-bold">Social Accounts &amp; Brand Profiles</h1><p className="mt-1 text-sm text-slate-500">Saved account records, brand rules and credential protection.</p></div>
+      <div><h1 className="font-display text-2xl sm:text-3xl font-bold">Social Accounts &amp; Brand Profiles</h1><p className="mt-1 text-sm text-slate-500">Connect YouTube and other accounts, then review posts before uploading.</p></div>
       <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>Add account record</Button>
     </div>
     <Card><p className="text-sm">Connect Facebook Pages, Instagram Professional and YouTube through official API grants. Saving a username remains a planning record; use Connect official API to verify identity and permissions.</p></Card>
@@ -124,7 +124,7 @@ export const Accounts: React.FC = () => {
         {account.credential_state !== 'none' && <p className="mt-1 text-xs text-slate-500">Protection: {account.credentials_protection}. {account.credential_expires_at ? `Recorded expiry: ${new Date(account.credential_expires_at).toLocaleString()}.` : 'No verified expiry available.'}</p>}
         {account.credential_state === 'unavailable' && <p className="mt-2 text-sm">Recover the original Windows profile or configured key before changing credentials.</p>}
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button size="sm" variant="primary" onClick={()=>setConnecting(account)}>Connect official API</Button>
+          <Button size="sm" variant="primary" onClick={()=>setConnecting(account)}>{account.platform==='youtube'?'Connect YouTube':'Connect official API'}</Button>
           <Button size="sm" variant="secondary" onClick={() => setEditing(account)}>Edit account</Button>
           <Button size="sm" variant="secondary" onClick={() => setBrand(account)}>Brand profile</Button>
           {account.credential_state === 'legacy_unprotected' && <Button size="sm" disabled={protect.isPending || removal.isPending} onClick={() => protect.mutate(account.id)}>Protect legacy credentials</Button>}
@@ -134,7 +134,7 @@ export const Accounts: React.FC = () => {
       </Card>)}
     </div>
     <div className="flex items-center gap-3"><Button variant="secondary" disabled={offset === 0 || accounts.isPending} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous accounts</Button><span className="text-sm">Page {offset / 50 + 1}</span><Button variant="secondary" disabled={accounts.data?.length !== 50 || accounts.isPending} onClick={() => setOffset(offset + 50)}>Next accounts</Button></div>
-    <Modal open={!!connecting} onClose={()=>setConnecting(null)} title="Official social API connection">{connecting&&<SocialApiConnection account={connecting} onConnected={refresh}/>}</Modal>
+    <Modal open={!!connecting} onClose={()=>setConnecting(null)} title={connecting?.platform==='youtube'?'Connect YouTube securely':'Official social API connection'}>{connecting&&<SocialApiConnection key={connecting.id} account={connecting} onConnected={refresh}/>}</Modal>
     <Modal open={creating || !!editing} onClose={() => { setCreating(false); setEditing(null); }} title={editing ? 'Edit saved account' : 'Add account record'}>{(creating || editing) && <AccountForm key={editing?.id ?? 'new'} account={editing ?? undefined} onSaved={saved} />}</Modal>
     <Modal open={!!brand} onClose={() => setBrand(null)} title="Account brand profile">{brand && <BrandEditor key={brand.id} account={brand} />}</Modal>
     <Modal open={!!confirmation} onClose={() => { if (!removal.isPending) setConfirmation(null); }} title={confirmation?.kind === 'credentials' ? 'Remove saved credentials?' : 'Remove account record?'}>
