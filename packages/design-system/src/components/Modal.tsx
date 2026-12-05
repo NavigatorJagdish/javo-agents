@@ -51,7 +51,7 @@ export const Modal: React.FC<ModalProps> = ({
         aria-hidden="true"
       />
       <div
-        className={`relative z-10 w-full ${sizeClasses[size]} rounded-2xl bg-white dark:bg-[#0F1736] border border-slate-200 dark:border-[#00E5FF]/25 shadow-2xl dark:shadow-[0_0_48px_rgba(0,229,255,0.14)] overflow-hidden`}
+        className={`relative z-10 w-full ${sizeClasses[size]} rounded-2xl bg-white dark:bg-[#111112] border border-slate-200 dark:border-[#C8B184]/25 shadow-2xl dark:shadow-[0_0_48px_rgba(200, 177, 132,0.14)] overflow-hidden`}
       >
         {(title || description) && (
           <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200 dark:border-white/10">
@@ -78,11 +78,11 @@ export const Modal: React.FC<ModalProps> = ({
             </button>
           </div>
         )}
-        <div className="px-6 py-5 max-h-[75vh] overflow-y-auto text-slate-700 dark:text-[#E2E6F0]">
+        <div className="px-6 py-5 max-h-[75vh] overflow-y-auto text-slate-700 dark:text-[#F4F1EA]">
           {children}
         </div>
         {footer && (
-          <div className="px-6 py-4 bg-slate-50 dark:bg-[#0B1026]/60 border-t border-slate-200 dark:border-white/10 flex items-center justify-end gap-3">
+          <div className="px-6 py-4 bg-slate-50 dark:bg-[#09090A]/60 border-t border-slate-200 dark:border-white/10 flex items-center justify-end gap-3">
             {footer}
           </div>
         )}

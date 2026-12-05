@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Literal
+import secrets
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings
 
 
@@ -18,8 +19,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     host: str = "127.0.0.1"
     port: int = 8000
-    secret_key: str = Field(default="change-me-in-production-use-a-real-secret-key")
-    allowed_origins: list[str] = Field(default=["http://localhost:3000", "http://localhost:5173", "http://localhost:8080"])
+    secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
+    owner_access_token: Optional[SecretStr] = None
+    allowed_origins: list[str] = Field(
+        default=["http://localhost:3000", "http://localhost:5173", "http://localhost:8080"]
+    )
 
     # Database
     database_url: str = Field(default="sqlite+aiosqlite:///./javo_agents.db")
@@ -30,23 +34,27 @@ class Settings(BaseSettings):
     upload_dir: str = Field(default="./uploads")
     backup_dir: str = Field(default="./backups")
     thumbnail_dir: str = Field(default="./thumbnails")
+    n8n_install_dir: str | None = None
+    n8n_node_executable: str | None = None
 
     # AI Providers
     ollama_base_url: str = "http://localhost:11434"
     ollama_default_model: str = "llama3.2"
+    local_ai_root: str | None = None
 
     gemini_api_key: Optional[str] = None
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-2.5-flash-lite"
 
     openai_api_key: Optional[str] = None
     openai_base_url: str = "https://api.openai.com/v1"
-    openai_model: str = "gpt-4o-mini"
+    openai_model: str = "gpt-6-luna"
 
-    default_ai_provider: str = "ollama"  # ollama | gemini | openai
+    default_ai_provider: str = "openai"  # Cloud-first; legacy local use is opt-in.
 
     # AI Budget (Zero-Cost Default per Budget Guardian)
     ai_daily_budget: float = 0.0  # USD
     ai_monthly_budget: float = 0.0
+    usage_ledger_path: Optional[str] = None  # Defaults beside the encrypted provider configuration.
     max_tokens_per_request: int = 4096
 
     # Scheduler
@@ -60,13 +68,20 @@ class Settings(BaseSettings):
 
     # Security
     encryption_key: Optional[str] = None
+    provider_config_path: str = "./provider-config.enc"
+    account_credentials_dir: Optional[str] = None  # Defaults beside provider configuration.
     token_expiry_hours: int = 24
     max_sessions_per_user: int = 5
     require_device_approval: bool = True
 
+    control_state_path: str = "./runtime-control.json"
+
     # Resource limits
-    max_concurrent_agents: int = 5
-    max_queue_size: int = 100
+    # Zero selects a hardware-derived concurrency limit; explicit overrides remain bounded.
+    max_concurrent_agents: int = Field(default=0, ge=0, le=256)
+    max_queue_size: int = Field(default=100, ge=1, le=10000)
+    resource_profile: Literal["auto", "low", "balanced", "performance"] = "auto"
+    memory_headroom_mb: int = Field(default=1536, ge=512)
     cpu_limit_percent: float = 80.0
     memory_limit_percent: float = 80.0
 

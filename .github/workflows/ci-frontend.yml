@@ -15,6 +15,12 @@ on:
       - "apps/dashboard/**"
       - "apps/website/**"
       - "apps/windows/**"
+      - "scripts/verify-n8n-templates.cjs"
+      - ".github/workflows/ci-frontend.yml"
+
+concurrency:
+  group: javo-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   typecheck-and-build:
@@ -30,10 +36,10 @@ jobs:
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24.22.3"
 
       - name: Install pnpm and TypeScript 5.8 CLI
-        run: npm install -g pnpm@12 typescript@5.8
+        run: npm install -g pnpm@12.18.0 typescript@5.8
 
       - name: Build Shared Packages
         run: |
@@ -44,15 +50,18 @@ jobs:
 
       - name: Install Dashboard dependencies
         working-directory: apps/dashboard
-        run: pnpm install --no-frozen-lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Typecheck & Build Dashboard
         working-directory: apps/dashboard
-        run: pnpm build
+        run: npm run build
+
+      - name: Check reviewed n8n template contracts
+        run: node scripts/verify-n8n-templates.cjs
 
       - name: Install Website dependencies
         working-directory: apps/website
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Typecheck & Build Website
         working-directory: apps/website
@@ -62,7 +71,7 @@ jobs:
 
       - name: Install Windows Electron Shell dependencies
         working-directory: apps/windows
-        run: pnpm install --no-frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Typecheck & Build Windows Electron Shell
         working-directory: apps/windows

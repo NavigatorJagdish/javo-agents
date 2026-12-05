@@ -1,25 +1,9 @@
-import React, { useState } from 'react';
-import { Mic } from 'lucide-react';
-import { WaveformVisualizer, Button } from '@javo/design-system';
-import { SetupStepCard } from './SetupStepCard';
-
-export const VoiceSetup: React.FC = () => {
-  const [testing, setTesting] = useState(false);
-
-  return (
-    <SetupStepCard
-      title="Voice Mode & Whisper STT"
-      subtitle="Verify your studio microphone and neural TTS output."
-      icon={<Mic className="h-6 w-6" />}
-      prevPath="/setup/telegram"
-      nextPath="/setup/privacy"
-    >
-      <div className="p-5 rounded-xl bg-slate-100 dark:bg-[#0B1026]/80 border border-slate-200 dark:border-white/10 flex flex-col items-center gap-4">
-        <WaveformVisualizer active={testing} bars={24} height={48} />
-        <Button size="sm" variant="secondary" onClick={() => setTesting(!testing)}>
-          {testing ? 'Stop Mic Test' : 'Test Microphone Input'}
-        </Button>
-      </div>
-    </SetupStepCard>
-  );
-};
+import React from 'react';
+import {Link} from 'react-router-dom';
+import {Mic} from 'lucide-react';
+import {SetupStepCard} from './SetupStepCard';
+export const VoiceSetup:React.FC=()=> <SetupStepCard title="Dashboard chat and audio tools" subtitle="Choose conversation or audio creation." icon={<Mic className="h-6 w-6"/>} prevPath="/setup/telegram" nextPath="/setup/privacy">
+<p>Dashboard sends text through your selected API. Turn on Voice in its composer to use microphone input, spoken replies and runtime controls. Automation can stay paused for conversation.</p>
+<p>Voice Studio creates editable audio with independent Kokoro/Whisper models. Ollama is not required. Wake word and custom voice training remain pending; this guide does not certify microphone or voice quality.</p>
+<div className="flex flex-wrap gap-4"><Link className="underline" to="/">Open Dashboard chat</Link><Link className="underline" to="/voice-studio">Open Voice Studio</Link></div>
+</SetupStepCard>;

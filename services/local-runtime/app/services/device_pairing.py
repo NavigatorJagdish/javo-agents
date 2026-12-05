@@ -59,7 +59,7 @@ class DevicePairingService:
             expires_at=expires,
         )
         self._pending[code] = challenge
-        logger.info("Initiated device pairing code=%s for %s (%s)", code, device_name, platform)
+        logger.info("Initiated a device pairing challenge")
         return {
             "pairing_code": code,
             "challenge_nonce": nonce,

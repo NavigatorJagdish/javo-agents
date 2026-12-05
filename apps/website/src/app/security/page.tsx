@@ -92,25 +92,25 @@ export default function SecurityPage() {
             },
           ].map((pillar) => (
             <div key={pillar.title} className="glass-card p-6">
-              <pillar.icon className="h-6 w-6 text-[#00E5FF]" />
+              <pillar.icon className="h-6 w-6 text-[#C8B184]" />
               <h2 className="mt-3 font-display text-lg font-bold text-slate-900 dark:text-white">
                 {pillar.title}
               </h2>
-              <p className="mt-2 text-sm text-slate-600 dark:text-[#E2E6F0]/80">{pillar.body}</p>
+              <p className="mt-2 text-sm text-slate-600 dark:text-[#F4F1EA]/80">{pillar.body}</p>
             </div>
           ))}
         </div>
 
         {/* Threat Model Summary */}
         <div className="glass-card p-6 sm:p-8">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6D28D9] dark:text-[#A78BFA]">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6D28D9] dark:text-[#C8B184]">
             <ShieldCheck className="h-4 w-4" />
             Threat Model Summary
           </div>
           <h2 className="mt-2 font-display text-2xl font-bold text-slate-900 dark:text-white">
             Key Risks &amp; Architectural Mitigations
           </h2>
-          <p className="mt-2 text-sm text-slate-600 dark:text-[#E2E6F0]/80">
+          <p className="mt-2 text-sm text-slate-600 dark:text-[#F4F1EA]/80">
             The full 20-threat security analysis lives in <code className="font-mono">docs/architecture/THREAT_MODEL.md</code> in the repository.
           </p>
 
@@ -118,13 +118,13 @@ export default function SecurityPage() {
             {THREAT_MITIGATIONS.map((row) => (
               <div
                 key={row.threat}
-                className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-[#0B1026]/80"
+                className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-[#09090A]/80"
               >
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
                   <FileWarning className="h-4 w-4 text-amber-400" />
                   {row.threat}
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-[#E2E6F0]/80">
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-[#F4F1EA]/80">
                   {row.mitigation}
                 </p>
               </div>
@@ -132,14 +132,14 @@ export default function SecurityPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-slate-800 dark:text-[#E2E6F0]">
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-slate-800 dark:text-[#F4F1EA]">
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
             <div>
               <p className="font-semibold text-slate-900 dark:text-white">
                 Alpha Security Notice
               </p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-700 dark:text-[#E2E6F0]/85">
+              <p className="mt-1 text-xs leading-relaxed text-slate-700 dark:text-[#F4F1EA]/85">
                 v0.1.0-alpha is a pre-release milestone undergoing community review. Keep Privacy Firewall in Strict Local mode for highly sensitive workloads, back up your recovery key offline, and report any suspected security issues responsibly via our{' '}
                 <Link href="/security-reporting" className="underline">
                   Security Reporting policy

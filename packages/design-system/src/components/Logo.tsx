@@ -30,9 +30,9 @@ export const Logo: React.FC<LogoProps> = ({
       >
         <defs>
           <linearGradient id={gradId} x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#00E5FF" />
-            <stop offset="55%" stopColor="#38BDF8" />
-            <stop offset="100%" stopColor="#8B5CF6" />
+            <stop offset="0%" stopColor="#C8B184" />
+            <stop offset="55%" stopColor="#F4F1EA" />
+            <stop offset="100%" stopColor="#B69B66" />
           </linearGradient>
           <filter id={glowId} x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation="2.5" result="blur" />
@@ -46,7 +46,7 @@ export const Logo: React.FC<LogoProps> = ({
         {/* Outer hexagonal shield */}
         <path
           d="M32 4L56 17V41C56 50.5 45.2 57.6 32 60C18.8 57.6 8 50.5 8 41V17L32 4Z"
-          fill="#0F1736"
+          fill="#111112"
           stroke={`url(#${gradId})`}
           strokeWidth="2.5"
           strokeLinejoin="round"
@@ -75,13 +75,13 @@ export const Logo: React.FC<LogoProps> = ({
         </g>
 
         {/* Shield neural nodes */}
-        <circle cx="32" cy="20" r="3.2" fill="#00E5FF" />
-        <circle cx="21" cy="30" r="2.8" fill="#38BDF8" />
-        <circle cx="43" cy="30" r="2.8" fill="#8B5CF6" />
-        <circle cx="32" cy="34" r="3.6" fill="#FFFFFF" stroke="#00E5FF" strokeWidth="1.5" />
-        <circle cx="25" cy="43" r="2.5" fill="#00E5FF" />
-        <circle cx="39" cy="43" r="2.5" fill="#8B5CF6" />
-        <circle cx="32" cy="45" r="2.8" fill="#A78BFA" />
+        <circle cx="32" cy="20" r="3.2" fill="#C8B184" />
+        <circle cx="21" cy="30" r="2.8" fill="#F4F1EA" />
+        <circle cx="43" cy="30" r="2.8" fill="#B69B66" />
+        <circle cx="32" cy="34" r="3.6" fill="#FFFFFF" stroke="#C8B184" strokeWidth="1.5" />
+        <circle cx="25" cy="43" r="2.5" fill="#C8B184" />
+        <circle cx="39" cy="43" r="2.5" fill="#B69B66" />
+        <circle cx="32" cy="45" r="2.8" fill="#C8B184" />
       </svg>
 
       {showText && (

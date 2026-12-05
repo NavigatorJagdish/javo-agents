@@ -45,7 +45,7 @@ export default function PrivacyPage() {
             <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
               {section.title}
             </h2>
-            <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-[#E2E6F0]/85">
+            <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-[#F4F1EA]/85">
               {section.body}
             </p>
           </article>

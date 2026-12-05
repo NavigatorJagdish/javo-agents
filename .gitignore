@@ -22,14 +22,25 @@ wheels/
 .pytest_cache/
 .ruff_cache/
 .venv/
+.venv-packaging/
 venv/
 env/
 
 # Local runtime databases & artifacts
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.agent-worker.lock
+*.workflow-worker.lock
 *.jbackup
 *.sha256
 uploads/
@@ -39,13 +50,23 @@ content/
 
 # Environment
 .env
-.env.local
+.env.*
+!.env.example
+!.env.sample
+.git-credentials
+.pypirc
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
 
 # Node / Electron / Frontend
 node_modules/
 .next/
 out/
 .vite/
+output/playwright/
 dist-electron/
 apps/windows/release/
 apps/windows/dist/
@@ -55,3 +76,22 @@ apps/windows/dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local runtime control state (not source)
+runtime-control.json
+runtime-control.json.*.tmp
+
+# Encrypted local provider configuration and OS-wrapped keys
+provider-config.enc
+provider-config.enc.*
+*.enc
+*.dpapi
+*.enc.lock
+*.dpapi.lock
+.javo-local/
+/local-models/
+*.gguf
+*.onnx
+*.safetensors
+/checkpoints/
+/JAVO_PROJECT_MEMORY.md

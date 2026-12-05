@@ -24,6 +24,7 @@ class NodeType(str, enum.Enum):
     SCHEDULE = "schedule"
     FOLDER_WATCHER = "folder_watcher"
     ACCOUNT_EVENT = "account_event"
+    SOCIAL_CONNECTION = "social_connection"
     CONTENT_ANALYZER = "content_analyzer"
     AI_PROMPT = "ai_prompt"
     CONDITION = "condition"
@@ -33,12 +34,14 @@ class NodeType(str, enum.Enum):
     NOTIFICATION = "notification"
     ANALYTICS = "analytics"
     DELAY = "delay"
+    N8N_FIELDS = "n8n_fields"
     RETRY = "retry"
     ERROR_HANDLER = "error_handler"
     END = "end"
 
 
 class WorkflowExecutionStatus(str, enum.Enum):
+    QUEUED = "queued"
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
@@ -106,6 +109,24 @@ class WorkflowEdge(Base):
         return f"<WorkflowEdge id={self.id} {self.source_node_id} -> {self.target_node_id}>"
 
 
+class N8nSchedule(Base):
+    """One explicitly reviewed schedule per saved n8n graph."""
+
+    __tablename__ = "n8n_schedules"
+    __table_args__ = (sa.Index("ix_n8n_schedules_due", "state", "due_at"),)
+
+    workflow_id: Mapped[str] = mapped_column(ForeignKey("workflows.id", ondelete="CASCADE"), primary_key=True)
+    generation: Mapped[str] = mapped_column(sa.String(36), nullable=False)
+    revision: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    due_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    cadence: Mapped[str] = mapped_column(sa.String(12), nullable=False)
+    inputs: Mapped[Dict[str, Any]] = mapped_column(sa.JSON, nullable=False)
+    state: Mapped[str] = mapped_column(sa.String(16), nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(sa.String(240))
+    last_execution_id: Mapped[Optional[str]] = mapped_column(sa.String(36))
+
+
 class WorkflowExecution(Base):
     __tablename__ = "workflow_executions"
 
@@ -124,3 +145,32 @@ class WorkflowExecution(Base):
 
     def __repr__(self) -> str:
         return f"<WorkflowExecution id={self.id} workflow={self.workflow_id} status={self.status}>"
+
+
+class WorkflowRevision(Base):
+    """Additive immutable definition history; existing graphs start at revision0."""
+
+    __tablename__ = 'workflow_revisions'
+    __table_args__ = (sa.UniqueConstraint('workflow_id', 'revision'),)
+    id: Mapped[str] = mapped_column(sa.String(36), primary_key=True, default=lambda: str(uuid4()))
+    workflow_id: Mapped[str] = mapped_column(sa.String(36), ForeignKey('workflows.id'), nullable=False, index=True)
+    revision: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    definition: Mapped[Dict[str, Any]] = mapped_column(sa.JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime, server_default=func.now(), nullable=False)
+
+
+class WorkflowNodeReview(Base):
+    """Durable owner decision for one exact run checkpoint; never an external grant."""
+    __tablename__ = 'workflow_node_reviews'
+    __table_args__ = (sa.UniqueConstraint('execution_id', 'node_id'),)
+    id: Mapped[str] = mapped_column(sa.String(36), primary_key=True, default=lambda: str(uuid4()))
+    execution_id: Mapped[str] = mapped_column(sa.String(36), ForeignKey('workflow_executions.id'), nullable=False, index=True)
+    node_id: Mapped[str] = mapped_column(sa.String(36), nullable=False)
+    status: Mapped[str] = mapped_column(sa.String(20), default='pending', nullable=False)
+    revision: Mapped[int] = mapped_column(sa.Integer, default=1, nullable=False)
+    checkpoint: Mapped[Dict[str, Any]] = mapped_column(sa.JSON, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
+    decided_at: Mapped[Optional[datetime]] = mapped_column(sa.DateTime, nullable=True)

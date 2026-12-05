@@ -4,11 +4,14 @@ copyright: Copyright © 2026 Javo Agents
 directories:
   output: release
   buildResources: build
+beforePack: ./scripts/verify-package.cjs
 files:
   - dist/**/*
   - public/**/*
   - package.json
 extraResources:
+  - from: ../../LICENSE
+    to: LICENSE.javo.txt
   - from: ../../apps/dashboard/dist
     to: dashboard
     filter:
@@ -17,12 +20,10 @@ extraResources:
     to: icons
     filter:
       - "**/*"
-  - from: ../../services/local-runtime
-    to: local-runtime
+  - from: build/runtime/javo-runtime
+    to: runtime
     filter:
-      - "app/**/*"
-      - "pyproject.toml"
-      - "requirements*.txt"
+      - "**/*"
 win:
   target:
     - target: nsis
@@ -41,9 +42,8 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: Javo Agents
   uninstallDisplayName: Javo Agents
+  runAfterFinish: false
+  deleteAppDataOnUninstall: false
 portable:
   artifactName: "JavoAgents-Portable-${version}-${arch}.${ext}"
-publish:
-  provider: github
-  owner: javo-agents
-  repo: javo-agents
+publish: null

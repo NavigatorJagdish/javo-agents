@@ -1,134 +1,91 @@
-import React, { useState } from 'react';
-import { Shield, Laptop, Smartphone, Lock, OctagonAlert, KeyRound } from 'lucide-react';
-import { Card, Badge, Button } from '@javo/design-system';
-import { useAppStore } from '../store/useAppStore';
-import { useEmergencyStopMutation } from '../api/hooks';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button, Card, Modal } from '@javo/design-system';
+import { apiRequest } from '../api/client';
 
-const INITIAL_DEVICES = [
-  { id: 'dev-1', name: 'Windows Studio Workstation', type: 'desktop', lastSeen: 'Active now', ip: '127.0.0.1 (Localhost)', trusted: true },
-  { id: 'dev-2', name: 'Pixel 9 Pro (Javo Companion)', type: 'mobile', lastSeen: '4 mins ago', ip: '192.168.1.44 (WireGuard)', trusted: true },
-];
+type Device = {id: string; device_name: string; device_type: string; platform: string | null};
+type Runtime = {paused: boolean; emergency_stopped: boolean};
 
-export const Security: React.FC = () => {
-  const [devices, setDevices] = useState(INITIAL_DEVICES);
-  const { emergencyStopped, resetEmergencyStop, addToast } = useAppStore();
-  const emergencyStopMutation = useEmergencyStopMutation();
+export function Security() {
+  const query = useQueryClient();
+  const [action, setAction] = useState<'stop' | 'resume' | Device | null>(null);
+  const runtime = useQuery({
+    queryKey: ['runtime-control'],
+    queryFn: () => apiRequest<Runtime>('/api/security/autopilot-status'),
+    retry: false,
+    refetchInterval: 5000,
+  });
+  const devices = useQuery({
+    queryKey: ['paired-devices'],
+    queryFn: () => apiRequest<Device[]>('/api/devices/'),
+    retry: false,
+    staleTime: 0,
+  });
+  const vault = useQuery({
+    queryKey: ['provider-storage'],
+    queryFn: () => apiRequest<{available: boolean; protection: string}>('/api/settings/provider-storage'),
+    retry: false,
+  });
+  const change = useMutation({
+    mutationFn: async (operation: 'stop' | 'resume' | Device) => {
+      if (typeof operation === 'object') {
+        await apiRequest('/api/devices/' + encodeURIComponent(operation.id), {method:'DELETE'});
+        return;
+      }
+      await apiRequest('/api/security/' + (operation === 'stop' ? 'emergency-stop' : 'resume'), {method:'POST'});
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        query.invalidateQueries({queryKey: ['runtime-control']}),
+        query.invalidateQueries({queryKey: ['paired-devices']}),
+      ]);
+      setAction(null);
+    },
+  });
 
-  const revokeDevice = (id: string) => {
-    setDevices((prev) => prev.filter((d) => d.id !== id));
-    addToast('Device Revoked', 'Session key invalidated by Security Guardian (#22).', 'warning');
-  };
+  function confirm(operation: 'stop' | 'resume' | Device) {
+    change.reset();
+    setAction(operation);
+  }
 
-  const handleStop = async () => {
-    await emergencyStopMutation.mutateAsync();
-    useAppStore.getState().triggerEmergencyStop();
-    addToast('Emergency Stop Activated', 'All agent execution halted.', 'error');
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-            Security & Privacy Firewall
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Zero-trust local vault, paired device management, and Emergency Stop control.
-          </p>
-        </div>
-
-        {emergencyStopped ? (
-          <Button variant="primary" onClick={resetEmergencyStop}>
-            Clear Emergency Stop
-          </Button>
-        ) : (
-          <Button
-            variant="danger"
-            leftIcon={<OctagonAlert className="h-4 w-4" />}
-            onClick={handleStop}
-          >
-            Emergency Stop All Agents
-          </Button>
-        )}
+  return <section className="space-y-5">
+    <h1 className="text-3xl font-bold">Security &amp; Privacy Firewall</h1>
+    <Card className="space-y-3">
+      <h2 className="text-xl font-semibold">Runtime controls</h2>
+      {runtime.data && <p>{runtime.data.emergency_stopped ? 'Emergency stop active' : runtime.data.paused ? 'Automation paused' : 'Automation running'}</p>}
+      {runtime.isPending && <p role="status">Checking runtime controls…</p>}
+      {runtime.isError && <p role="alert">Runtime controls unavailable.</p>}
+      <Button disabled={!runtime.data || change.isPending} variant={runtime.data?.emergency_stopped ? 'primary' : 'danger'} onClick={() => confirm(runtime.data?.emergency_stopped ? 'resume' : 'stop')}>
+        {runtime.data?.emergency_stopped ? 'Resume automation' : 'Emergency stop runtime'}
+      </Button>
+      <p className="text-sm">Supported AI requests go through the privacy firewall before text is sent to the selected provider.</p>
+    </Card>
+    <Card className="space-y-3">
+      <h2 className="text-xl font-semibold">Provider credential storage</h2>
+      {vault.isPending && <p role="status">Checking storage…</p>}
+      <p>{vault.data ? (vault.data.available ? vault.data.protection : 'Storage unavailable or locked') : vault.isError ? 'Storage status unavailable' : ''}</p>
+    </Card>
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold">Saved device pairing records</h2>
+        <Button size="sm" variant="secondary" disabled={devices.isFetching} onClick={() => void devices.refetch()}>Refresh devices</Button>
       </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card variant="status" glow="cyan">
-          <div className="flex items-center gap-3">
-            <Shield className="h-5 w-5 text-[#00E5FF]" />
-            <div>
-              <p className="text-xs text-slate-400">Privacy Egress Firewall</p>
-              <p className="text-base font-bold text-slate-900 dark:text-white">Strict Local-First</p>
-            </div>
-          </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            PII & financial fields never route to external APIs.
-          </p>
-        </Card>
-
-        <Card variant="status" glow="violet">
-          <div className="flex items-center gap-3">
-            <KeyRound className="h-5 w-5 text-[#8B5CF6]" />
-            <div>
-              <p className="text-xs text-slate-400">Credential Vault</p>
-              <p className="text-base font-bold text-slate-900 dark:text-white">AES-256-GCM</p>
-            </div>
-          </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            OAuth & Telegram secrets bound to Windows DPAPI.
-          </p>
-        </Card>
-
-        <Card variant="status" glow="cyan">
-          <div className="flex items-center gap-3">
-            <Lock className="h-5 w-5 text-emerald-400" />
-            <div>
-              <p className="text-xs text-slate-400">Audit Trail Integrity</p>
-              <p className="text-base font-bold text-slate-900 dark:text-white">100% Signed</p>
-            </div>
-          </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            1,482 agent actions logged with zero tampering.
-          </p>
-        </Card>
-      </div>
-
-      {/* Connected Devices */}
-      <Card variant="default">
-        <h2 className="text-base font-semibold text-slate-900 dark:text-white mb-4">
-          Paired Trusted Devices
-        </h2>
-        <div className="space-y-3">
-          {devices.map((dev) => (
-            <div
-              key={dev.id}
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#0B1026]/70 border border-slate-200 dark:border-white/10"
-            >
-              <div className="flex items-center gap-3">
-                {dev.type === 'desktop' ? (
-                  <Laptop className="h-5 w-5 text-[#00E5FF]" />
-                ) : (
-                  <Smartphone className="h-5 w-5 text-[#8B5CF6]" />
-                )}
-                <div>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">{dev.name}</p>
-                  <p className="text-xs text-slate-400 font-mono">
-                    {dev.ip} • {dev.lastSeen}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge status="active" size="sm">Trusted</Badge>
-                {dev.type !== 'desktop' && (
-                  <Button size="sm" variant="danger" onClick={() => revokeDevice(dev.id)}>
-                    Revoke
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
-    </div>
-  );
-};
+      {devices.isPending && <p role="status">Loading saved devices…</p>}
+      {devices.isError && <p role="alert">Could not load saved devices.</p>}
+      {devices.data?.length === 0 && <p>No saved device pairing records.</p>}
+      {devices.data?.map(device => <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2" key={device.id}>
+        <div><p className="break-all">{device.device_name}</p><p className="text-sm">{device.device_type}{device.platform ? ` · ${device.platform}` : ''}</p></div>
+        <Button size="sm" variant="secondary" onClick={() => confirm(device)}>Remove device record</Button>
+      </div>)}
+    </Card>
+    <Modal open={action !== null} onClose={() => {if (!change.isPending) setAction(null);}} title="Confirm security action">
+      {action && <div className="space-y-3">
+        <p>{typeof action === 'object' ? `Remove the saved pairing record for ${action.device_name}?` :
+          action === 'resume' ? 'Resume local automation and allow eligible queued work to run?' :
+          'Pause the runtime and cancel supported local work? Check any remote request already sent.'}</p>
+        {change.isError && <p role="alert">The runtime did not confirm the requested action.</p>}
+        <Button disabled={change.isPending} variant="danger" onClick={() => change.mutate(action)}>Confirm action</Button>
+      </div>}
+    </Modal>
+  </section>;
+}

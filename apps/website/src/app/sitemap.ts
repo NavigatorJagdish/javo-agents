@@ -6,6 +6,7 @@ export const dynamic = 'force-static';
 const ROUTES = [
   '',
   '/features',
+  '/workspace',
   '/agents',
   '/how-it-works',
   '/download',

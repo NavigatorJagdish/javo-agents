@@ -2,29 +2,31 @@
 
 from __future__ import annotations
 
-import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import get_session
+from app.services.backup_service import BackupService
+from app.core.provider_store import VaultUnavailable
+from app.core.usage_ledger import LedgerUnavailable
+from app.services import provider_settings
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 # Runtime mutable overrides layered on top of Settings
-_RUNTIME_OVERRIDES: dict[str, Any] = {}
-_AI_PROVIDER_CONFIGS: dict[str, dict[str, Any]] = {}
 
 
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
 class SettingsResponse(BaseModel):
+    cloud_execution_authorized: bool = False
     app_name: str
     app_version: str
     debug: bool
@@ -43,6 +45,8 @@ class SettingsResponse(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
+    cloud_execution_authorized: Optional[bool] = Field(default=None, strict=True)
+    model_config = ConfigDict(extra="forbid")
     log_level: Optional[str] = None
     default_ai_provider: Optional[str] = None
     ai_daily_budget: Optional[float] = Field(default=None, ge=0.0)
@@ -63,10 +67,18 @@ class AIProviderInfo(BaseModel):
 
 
 class AIProviderUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     enabled: Optional[bool] = None
     model: Optional[str] = None
     base_url: Optional[str] = None
-    api_key: Optional[str] = None
+    api_key: Optional[SecretStr] = None
+
+
+class AutoProviderSetup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_key: SecretStr | None = Field(default=None, max_length=4096)
+    enabled: bool = Field(default=True, strict=True)
+    make_default: bool = Field(default=False, strict=True)
 
 
 class BackupInfo(BaseModel):
@@ -74,6 +86,7 @@ class BackupInfo(BaseModel):
     path: str
     size_bytes: int
     created_at: str
+    encrypted: bool = False
 
 
 class RestoreRequest(BaseModel):
@@ -108,35 +121,12 @@ def _effective_settings() -> SettingsResponse:
         "upload_dir": s.upload_dir,
         "backup_dir": s.backup_dir,
     }
-    data.update(_RUNTIME_OVERRIDES)
+    data.update(provider_settings.effective()["settings"])
     return SettingsResponse(**data)
 
 
 def _init_providers() -> dict[str, dict[str, Any]]:
-    if not _AI_PROVIDER_CONFIGS:
-        s = get_settings()
-        _AI_PROVIDER_CONFIGS["ollama"] = {
-            "name": "ollama",
-            "enabled": True,
-            "model": s.ollama_default_model,
-            "base_url": s.ollama_base_url,
-            "has_api_key": False,
-        }
-        _AI_PROVIDER_CONFIGS["gemini"] = {
-            "name": "gemini",
-            "enabled": bool(s.gemini_api_key),
-            "model": s.gemini_model,
-            "base_url": None,
-            "has_api_key": bool(s.gemini_api_key),
-        }
-        _AI_PROVIDER_CONFIGS["openai"] = {
-            "name": "openai",
-            "enabled": bool(s.openai_api_key),
-            "model": s.openai_model,
-            "base_url": s.openai_base_url,
-            "has_api_key": bool(s.openai_api_key),
-        }
-    return _AI_PROVIDER_CONFIGS
+    return {cfg["name"]: cfg for cfg in provider_settings.metadata()}
 
 
 def _resolve_sqlite_path() -> Optional[Path]:
@@ -153,92 +143,167 @@ def _resolve_sqlite_path() -> Optional[Path]:
 @router.get("/", response_model=SettingsResponse)
 async def get_all_settings() -> SettingsResponse:
     """Return effective application settings (sensitive keys excluded)."""
-    return _effective_settings()
+    try:
+        return _effective_settings()
+    except VaultUnavailable as error:
+        raise HTTPException(503, str(error)) from None
+
+
+@router.get("/cloud-models")
+def cloud_models():
+    from app.services.cloud_pricing import catalog
+
+    return catalog()
 
 
 @router.put("/", response_model=SettingsResponse)
-async def update_settings(body: SettingsUpdate) -> SettingsResponse:
-    """Update runtime application settings."""
-    updates = body.model_dump(exclude_unset=True)
-    _RUNTIME_OVERRIDES.update(updates)
-    return _effective_settings()
+def update_settings(body: SettingsUpdate) -> SettingsResponse:
+    try:
+        provider_settings.update_ai_settings(body.model_dump(exclude_unset=True, exclude_none=True))
+        return _effective_settings()
+    except VaultUnavailable as error:
+        raise HTTPException(503, str(error)) from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
 
 
 @router.get("/ai-providers", response_model=list[AIProviderInfo])
 async def list_ai_providers() -> list[AIProviderInfo]:
     """List configured AI providers and their active models."""
-    providers = _init_providers()
-    return [AIProviderInfo(**cfg) for cfg in providers.values()]
+    try:
+        return [AIProviderInfo(**cfg) for cfg in provider_settings.metadata()]
+    except VaultUnavailable as error:
+        raise HTTPException(503, str(error)) from None
+
+
+@router.get("/ai-usage")
+def ai_usage_summary() -> dict:
+    """Persisted counters only; reading this endpoint makes no provider calls."""
+    from app.core.ai_router import get_ai_router
+
+    try:
+        return get_ai_router().get_provider_status()["usage"]
+    except (VaultUnavailable, LedgerUnavailable):
+        raise HTTPException(
+            503, "AI usage accounting is unavailable; no zero-usage result can be confirmed"
+        ) from None
 
 
 @router.put("/ai-providers/{name}", response_model=AIProviderInfo)
-async def update_ai_provider(name: str, body: AIProviderUpdate) -> AIProviderInfo:
+def update_ai_provider(name: str, body: AIProviderUpdate) -> AIProviderInfo:
     """Update configuration for an AI provider (ollama, gemini, openai)."""
-    providers = _init_providers()
     key = name.lower()
-    if key not in providers:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"AI provider '{name}' not found")
+    if key not in provider_settings.PROVIDERS:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"AI provider '{name}' not found"
+        )
 
-    cfg = providers[key]
-    data = body.model_dump(exclude_unset=True)
-    if "api_key" in data:
-        api_key = data.pop("api_key")
-        cfg["has_api_key"] = bool(api_key)
-        if api_key and "enabled" not in data:
-            cfg["enabled"] = True
-    cfg.update(data)
-    return AIProviderInfo(**cfg)
+    patch = body.model_dump(exclude_unset=True)
+    if body.api_key is not None:
+        patch["api_key"] = body.api_key.get_secret_value()
+    try:
+        providers = provider_settings.update_provider(key, patch)
+        return AIProviderInfo(**next(cfg for cfg in providers if cfg["name"] == key))
+    except VaultUnavailable as error:
+        raise HTTPException(503, str(error)) from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+
+
+@router.put("/ai-providers/{name}/auto", response_model=AIProviderInfo)
+async def save_auto_provider(name: str, body: AutoProviderSetup) -> AIProviderInfo:
+    from app.services.model_inventory import configure
+
+    key = body.api_key.get_secret_value().strip() if body.api_key is not None else None
+    try:
+        return AIProviderInfo(**await configure(
+            name, key, enabled=body.enabled, make_default=body.make_default and body.enabled
+        ))
+    except provider_settings.ProviderChanged as error:
+        raise HTTPException(409, str(error)) from None
+    except VaultUnavailable:
+        raise HTTPException(503, "Encrypted provider storage is unavailable.") from None
+
+
+@router.delete("/ai-providers/{name}/credentials", response_model=AIProviderInfo)
+def remove_provider_credentials(name: str) -> AIProviderInfo:
+    if name not in provider_settings.PROVIDERS:
+        raise HTTPException(404, "AI provider not found")
+    try:
+        providers = provider_settings.remove_credentials(name)
+        return AIProviderInfo(**next(cfg for cfg in providers if cfg["name"] == name))
+    except VaultUnavailable as error:
+        raise HTTPException(503, str(error)) from None
+
+
+@router.post("/ai-providers/ollama/check")
+async def check_local_provider() -> dict:
+    from app.services.model_readiness import check_local_model
+
+    return await check_local_model(start_managed=True)
+
+
+@router.post("/ai-providers/{name}/check")
+async def check_cloud_provider(name: str):
+    from app.services.model_inventory import inventory
+
+    try:
+        checked = await inventory(name, refresh=True)
+    except VaultUnavailable:
+        raise HTTPException(503, "Encrypted provider storage is unavailable.") from None
+    present = any(row["id"] == checked["configured_model"] for row in checked["models"])
+    return {
+        "reachable": True,
+        "model_listed": present,
+        "recommended": checked["recommended"],
+        "message": "API key accepted; selected model is listed. Generation is a separate chat test."
+        if present and checked["recommended"] == checked["configured_model"]
+        else "API key accepted. Use automatic model selection to save a compatible default.",
+    }
+
+
+@router.get("/provider-storage")
+def provider_storage_status() -> dict:
+    storage = provider_settings.vault()
+    try:
+        storage.read()
+        return {"available": storage.protection != "unavailable", "protection": storage.protection}
+    except VaultUnavailable:
+        return {"available": False, "protection": "locked"}
 
 
 @router.post("/backup", response_model=BackupInfo, status_code=status.HTTP_201_CREATED)
-async def create_backup(session: AsyncSession = Depends(get_session)) -> BackupInfo:
-    """Create a database backup file in the configured backup directory."""
+def create_backup(session: AsyncSession = Depends(get_session)) -> BackupInfo:
+    """Create an encrypted online SQLite snapshot with a configured persistent key."""
     del session  # ensures DB initialization before backup
     settings = get_settings()
-    backup_dir = Path(settings.backup_dir).resolve()
-    backup_dir.mkdir(parents=True, exist_ok=True)
-
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    filename = f"javo_backup_{timestamp}.db"
-    dest = backup_dir / filename
-
+    if not settings.encryption_key or len(settings.encryption_key) < 32:
+        raise HTTPException(
+            503, "Configure and securely retain a persistent backup encryption key first"
+        )
     db_path = _resolve_sqlite_path()
-    if db_path and db_path.exists():
-        shutil.copy2(db_path, dest)
-    else:
-        dest.write_bytes(b"")
-
+    if db_path is None or not db_path.is_file():
+        raise HTTPException(409, "Local SQLite database is unavailable; no backup created")
+    service = BackupService(backup_dir=settings.backup_dir, encryption_key=settings.encryption_key)
+    try:
+        result = service.create_sqlite_backup(db_path)
+    except Exception:
+        raise HTTPException(503, "Database snapshot failed; no verified backup available") from None
     return BackupInfo(
-        filename=filename,
-        path=str(dest),
-        size_bytes=dest.stat().st_size,
-        created_at=datetime.now(timezone.utc).isoformat(),
+        filename=result["backup_file"],
+        path=result["path"],
+        size_bytes=result["size_bytes"],
+        created_at=result["created_at"],
+        encrypted=True,
     )
 
 
 @router.post("/restore", response_model=RestoreResponse)
 async def restore_backup(body: RestoreRequest) -> RestoreResponse:
-    """Restore the SQLite database from a previously created backup file."""
-    settings = get_settings()
-    backup_dir = Path(settings.backup_dir).resolve()
-    safe_name = Path(body.filename).name
-    src = (backup_dir / safe_name).resolve()
-
-    if not src.exists() or src.parent != backup_dir:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup file not found")
-
-    db_path = _resolve_sqlite_path()
-    if not db_path:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Restore is only supported for local SQLite databases",
-        )
-
-    shutil.copy2(src, db_path)
-    return RestoreResponse(
-        restored_from=safe_name,
-        status="restored",
-        message="Database restored from backup. Restart or reconnect active sessions if needed.",
+    """Never overwrite a database while runtime services hold active connections."""
+    raise HTTPException(
+        409,
+        "Live restore is disabled. Stop runtime, verify/decrypt into empty staging, then perform an offline restore.",
     )
 
 
@@ -250,7 +315,8 @@ async def list_backups() -> list[BackupInfo]:
         return []
 
     backups: list[BackupInfo] = []
-    for entry in sorted(backup_dir.glob("*.db"), key=lambda p: p.stat().st_mtime, reverse=True):
+    entries = list(backup_dir.glob("*.db")) + list(backup_dir.glob("*.jbackup"))
+    for entry in sorted(entries, key=lambda p: p.stat().st_mtime, reverse=True):
         stat = entry.stat()
         backups.append(
             BackupInfo(
@@ -258,6 +324,63 @@ async def list_backups() -> list[BackupInfo]:
                 path=str(entry),
                 size_bytes=stat.st_size,
                 created_at=datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
+                encrypted=entry.suffix == ".jbackup",
             )
         )
     return backups
+
+
+class GeminiTestSetup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_key: SecretStr | None = Field(default=None, max_length=256)
+    confirmed_free_project: bool = Field(strict=True)
+
+
+@router.get("/gemini-test")
+def get_gemini_test():
+    return {
+        "enabled": provider_settings.gemini_test_enabled(provider_settings.effective()),
+        "model": provider_settings.effective()["providers"]["gemini"]["model"],
+        "daily_requests": provider_settings.GEMINI_TEST_DAILY_REQUESTS,
+    }
+
+
+@router.put("/gemini-test")
+async def save_gemini_test(body: GeminiTestSetup):
+    if not body.confirmed_free_project:
+        raise HTTPException(
+            422, "Confirm your Gemini project is on the Free tier without active billing."
+        )
+    try:
+        from app.services.model_inventory import discover, recommend
+
+        saved = provider_settings.vault().read()
+        key = body.api_key.get_secret_value().strip() if body.api_key else (
+            provider_settings.effective(saved)["providers"]["gemini"]["api_key"]
+        )
+        if not key:
+            raise ValueError("Enter a Gemini API key")
+        rows = await discover("gemini", key, refresh=True)
+        chosen = recommend("gemini", key, rows, free_test=True)
+        if not chosen:
+            raise HTTPException(409, "Google did not list a compatible Free Tier text model for this project.")
+        provider_settings.enable_gemini_test(key, model=chosen, saved=saved)
+    except provider_settings.ProviderChanged as error:
+        raise HTTPException(409, str(error)) from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    except VaultUnavailable:
+        raise HTTPException(503, "Encrypted provider storage is unavailable.") from None
+    return get_gemini_test()
+
+
+@router.delete("/gemini-test")
+def stop_gemini_test():
+    provider_settings.disable_gemini_test()
+    return get_gemini_test()
+
+
+@router.get("/ai-providers/{name}/models")
+async def list_provider_models(name: str, refresh: bool = False):
+    from app.services.model_inventory import inventory
+    return await inventory(name, refresh=refresh)

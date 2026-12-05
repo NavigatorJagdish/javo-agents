@@ -11,14 +11,14 @@ export const metadata: Metadata = {
     template: `%s | ${SITE_CONFIG.name}`,
   },
   description:
-    'Local-first AI automation team for Windows and Android. Run 29 specialist agents on your own hardware with Supervised Autopilot, 8GB RAM optimization, Privacy Firewall, and Hindi/Hinglish/English Voice Mode.',
+    'A local creative workspace for conversation, speech and reviewed workflows. Explore the Javo Agents development preview for Windows.',
   icons: {
     icon: '/favicon.svg',
   },
   openGraph: {
     title: `${SITE_CONFIG.name} — ${SITE_CONFIG.tagline}`,
     description:
-      'Local-first AI automation platform with 29 specialist agents, visual workflows, voice mode, and Supervised Autopilot. Initial v0.1.0-alpha release is $0/month (MIT).',
+      'Javo Agents: a local workspace for ideas, voice and reviewed workflows. Development preview under the MIT license.',
     type: 'website',
   },
 };
@@ -30,11 +30,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <body className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 antialiased dark:bg-[#0B1026] dark:text-white">
+      <body className="min-h-screen bg-[#F7F5EF] font-sans text-slate-900 antialiased dark:bg-[#09090A] dark:text-white">
         <ThemeProvider>
           <div className="flex min-h-screen flex-col">
+            <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-[60] focus:rounded-lg focus:bg-[#e9cf83] focus:px-4 focus:py-2 focus:text-[#21221c]">Skip to content</a>
             <Navbar />
-            <main className="flex-1">{children}</main>
+            <main id="main-content" tabIndex={-1} className="flex-1">{children}</main>
             <Footer />
           </div>
         </ThemeProvider>

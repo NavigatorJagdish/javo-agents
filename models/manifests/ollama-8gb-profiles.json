@@ -1,7 +1,7 @@
 {
   "$schema": "https://javo.agents/schemas/model-profiles.v1.json",
   "updated_at": "2026-11-12",
-  "notes": "Quantized local AI model profiles tuned for Windows creator laptops and desktops.",
+  "notes": "Historical planning estimates. Adaptive provisioning uses app/services/local_model_policy.py and verifies each selected artifact independently.",
   "profiles": [
     {
       "id": "8gb_cpu_only",
@@ -15,8 +15,8 @@
           "model": "qwen2.5:3b-instruct-q4_K_M",
           "ram_footprint_gb": 2.3,
           "context_window": 4096,
-          "license": "Qwen License (Apache-2.0 for 3B weights)",
-          "license_audit": "Permissive commercial use; verify tag weights match Qwen2.5-3B-Instruct."
+          "license": "Qwen License",
+          "license_audit": "Review upstream conditions before use or redistribution. This variant is outside the adaptive installer."
         },
         "fallback": {
           "model": "llama3.2:3b-instruct-q4_K_M",

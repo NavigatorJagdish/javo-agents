@@ -1,20 +1,21 @@
+@import '../../../packages/design-system/src/workspace.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --bg-primary: #f4f7fb;
+    --bg-primary: #F7F5EF;
     --bg-surface: #ffffff;
     --text-primary: #0f172a;
-    --accent-cyan: #00e5ff;
-    --accent-violet: #8b5cf6;
+    --accent-cyan: #C8B184;
+    --accent-violet: #B69B66;
   }
 
   .dark {
-    --bg-primary: #0b1026;
-    --bg-surface: #0f1736;
-    --text-primary: #e2e6f0;
+    --bg-primary: #09090A;
+    --bg-surface: #111112;
+    --text-primary: #F4F1EA;
   }
 
   body {
@@ -38,7 +39,7 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 229, 255, 0.45);
+  background: rgba(200, 177, 132, 0.45);
 }
 
 /* ReactFlow dark mode enhancements */
@@ -49,20 +50,20 @@
 }
 
 .dark .react-flow__controls-button {
-  background-color: #131c40 !important;
+  background-color: #19191B !important;
   border-bottom-color: rgba(255, 255, 255, 0.1) !important;
-  color: #e2e6f0 !important;
-  fill: #e2e6f0 !important;
+  color: #F4F1EA !important;
+  fill: #F4F1EA !important;
 }
 
 .dark .react-flow__controls-button:hover {
-  background-color: #1a2552 !important;
-  color: #00e5ff !important;
-  fill: #00e5ff !important;
+  background-color: #232325 !important;
+  color: #C8B184 !important;
+  fill: #C8B184 !important;
 }
 
 .dark .react-flow__minimap {
-  background-color: #0f1736 !important;
+  background-color: #111112 !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
   border-radius: 12px !important;
 }

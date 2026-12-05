@@ -54,7 +54,7 @@ export function DocsExplorer() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search 12 documentation guides..."
               aria-label="Search documentation"
-              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#00E5FF] focus:outline-none dark:border-white/15 dark:bg-[#0B1026] dark:text-white"
+              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#C8B184] focus:outline-none dark:border-white/15 dark:bg-[#09090A] dark:text-white"
             />
           </div>
 
@@ -66,7 +66,7 @@ export function DocsExplorer() {
                 onClick={() => setCategory(cat)}
                 className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                   category === cat
-                    ? 'bg-[#00E5FF]/20 text-[#007B8F] ring-1 ring-[#00E5FF]/40 dark:text-[#00E5FF]'
+                    ? 'bg-[#C8B184]/20 text-[#816934] ring-1 ring-[#C8B184]/40 dark:text-[#C8B184]'
                     : 'bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-white/5 dark:text-[#94A3B8] dark:hover:text-white'
                 }`}
               >
@@ -80,9 +80,9 @@ export function DocsExplorer() {
               <a
                 key={doc.id}
                 href={`#${doc.id}`}
-                className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-[#E2E6F0]/80 dark:hover:bg-white/5 dark:hover:text-[#00E5FF]"
+                className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-[#F4F1EA]/80 dark:hover:bg-white/5 dark:hover:text-[#C8B184]"
               >
-                <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
+                <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#C8B184]" />
                 <span>{doc.title}</span>
               </a>
             ))}
@@ -94,7 +94,7 @@ export function DocsExplorer() {
       <div className="space-y-6 lg:col-span-8">
         {filtered.length === 0 ? (
           <div className="glass-card p-8 text-center">
-            <p className="text-sm font-medium text-slate-700 dark:text-[#E2E6F0]">
+            <p className="text-sm font-medium text-slate-700 dark:text-[#F4F1EA]">
               No documentation guides matched &ldquo;{query}&rdquo;.
             </p>
             <button
@@ -111,20 +111,20 @@ export function DocsExplorer() {
         ) : (
           filtered.map((doc) => (
             <article key={doc.id} id={doc.id} className="glass-card scroll-mt-24 p-6 sm:p-7">
-              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#007B8F] dark:text-[#00E5FF]">
+              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#816934] dark:text-[#C8B184]">
                 {doc.category}
               </span>
               <h2 className="mt-1.5 font-display text-2xl font-bold text-slate-900 dark:text-white">
                 {doc.title}
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#E2E6F0]/85">
+              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#F4F1EA]/85">
                 {doc.summary}
               </p>
 
-              <ol className="mt-5 space-y-2.5 text-sm text-slate-700 dark:text-[#E2E6F0]/90">
+              <ol className="mt-5 space-y-2.5 text-sm text-slate-700 dark:text-[#F4F1EA]/90">
                 {doc.steps.map((step, index) => (
                   <li key={step} className="flex items-start gap-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#00E5FF]/15 font-mono text-xs font-bold text-[#007B8F] dark:text-[#00E5FF]">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#C8B184]/15 font-mono text-xs font-bold text-[#816934] dark:text-[#C8B184]">
                       {index + 1}
                     </span>
                     <span className="pt-0.5 leading-relaxed">{step}</span>
@@ -161,7 +161,7 @@ export function DocsExplorer() {
               )}
 
               {doc.notes.length > 0 && (
-                <div className="mt-5 rounded-xl border border-[#8B5CF6]/30 bg-[#8B5CF6]/5 p-4 text-xs text-slate-700 dark:text-[#E2E6F0]/85">
+                <div className="mt-5 rounded-xl border border-[#B69B66]/30 bg-[#B69B66]/5 p-4 text-xs text-slate-700 dark:text-[#F4F1EA]/85">
                   <ul className="space-y-1">
                     {doc.notes.map((note) => (
                       <li key={note}>• {note}</li>

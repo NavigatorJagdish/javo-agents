@@ -52,20 +52,20 @@ export default function WorkflowsPage() {
           <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
             All 16 Supported Workflow Node Types
           </h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-[#E2E6F0]/80">
+          <p className="mt-1 text-sm text-slate-600 dark:text-[#F4F1EA]/80">
             Defined in <code className="font-mono">packages/workflow-schema</code> and executed by Workflow Automation (Agent 24).
           </p>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {NODE_TYPES.map((node) => (
               <div key={node.name} className="glass-card p-4">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#007B8F] dark:text-[#00E5FF]">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#816934] dark:text-[#C8B184]">
                   {node.group}
                 </span>
                 <h3 className="mt-1 font-display text-base font-bold text-slate-900 dark:text-white">
                   {node.name}
                 </h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-[#E2E6F0]/80">
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-[#F4F1EA]/80">
                   {node.desc}
                 </p>
               </div>

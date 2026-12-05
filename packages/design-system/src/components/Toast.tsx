@@ -19,14 +19,14 @@ const iconMap: Record<ToastType, React.ReactNode> = {
   success: <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />,
   warning: <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0" />,
   error: <XCircle className="h-5 w-5 text-red-400 shrink-0" />,
-  info: <Info className="h-5 w-5 text-[#00E5FF] shrink-0" />,
+  info: <Info className="h-5 w-5 text-[#C8B184] shrink-0" />,
 };
 
 const borderMap: Record<ToastType, string> = {
   success: 'border-emerald-500/35',
   warning: 'border-amber-500/35',
   error: 'border-red-500/35',
-  info: 'border-[#00E5FF]/35',
+  info: 'border-[#C8B184]/35',
 };
 
 export const Toast: React.FC<ToastProps> = ({ toast, onDismiss }) => {
@@ -34,7 +34,7 @@ export const Toast: React.FC<ToastProps> = ({ toast, onDismiss }) => {
   return (
     <div
       role="status"
-      className={`flex items-start gap-3 w-full max-w-sm rounded-xl p-4 bg-white dark:bg-[#131C40]/95 backdrop-blur-xl border shadow-xl ${borderMap[type]}`}
+      className={`flex items-start gap-3 w-full max-w-sm rounded-xl p-4 bg-white dark:bg-[#19191B]/95 backdrop-blur-xl border shadow-xl ${borderMap[type]}`}
     >
       {iconMap[type]}
       <div className="flex-1 min-w-0">

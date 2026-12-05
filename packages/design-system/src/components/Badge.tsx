@@ -19,9 +19,9 @@ const statusClasses: Record<BadgeStatus, string> = {
   warning:
     'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
   info:
-    'bg-[#00E5FF]/15 text-[#0099B8] dark:text-[#00E5FF] border-[#00E5FF]/35',
+    'bg-[#C8B184]/15 text-[#816934] dark:text-[#C8B184] border-[#C8B184]/35',
   violet:
-    'bg-[#8B5CF6]/15 text-[#7C3AED] dark:text-[#A78BFA] border-[#8B5CF6]/35',
+    'bg-[#B69B66]/15 text-[#816934] dark:text-[#C8B184] border-[#B69B66]/35',
 };
 
 const dotClasses: Record<BadgeStatus, string> = {
@@ -29,8 +29,8 @@ const dotClasses: Record<BadgeStatus, string> = {
   inactive: 'bg-slate-400',
   error: 'bg-red-400',
   warning: 'bg-amber-400',
-  info: 'bg-[#00E5FF]',
-  violet: 'bg-[#8B5CF6]',
+  info: 'bg-[#C8B184]',
+  violet: 'bg-[#B69B66]',
 };
 
 export const Badge: React.FC<BadgeProps> = ({

@@ -8,6 +8,7 @@ from typing import Callable, Optional
 
 from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED, EVENT_JOB_MISSED
 from apscheduler.executors.asyncio import AsyncIOExecutor
+from apscheduler.jobstores.memory import MemoryJobStore
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -41,13 +42,16 @@ class SchedulerService:
 
         jobstores = {
             "default": SQLAlchemyJobStore(url=settings.scheduler_db_url),
+            "runtime": MemoryJobStore(),
         }
         executors = {
             "default": AsyncIOExecutor(),
+            "runtime": AsyncIOExecutor(),
         }
+        logging.getLogger("apscheduler.executors.runtime").setLevel(logging.WARNING)
         job_defaults = {
             "coalesce": True,
-            "max_instances": 3,
+            "max_instances": 1,
             "misfire_grace_time": 3600,  # 1 hour grace for misfires
         }
 
@@ -65,7 +69,7 @@ class SchedulerService:
 
         logger.info("Scheduler initialized with persistent job store")
 
-    def start(self) -> None:
+    def start(self, paused: bool = False) -> None:
         """Start the scheduler and reconcile any missed jobs."""
         if self._scheduler is None:
             self.initialize()
@@ -73,11 +77,13 @@ class SchedulerService:
         if self._scheduler.running:
             return
 
-        self._scheduler.start()
+        self._scheduler.start(paused=True)
         logger.info("Scheduler started")
 
         # Reconcile after restart
         self._reconcile_jobs()
+        if not paused:
+            self._scheduler.resume()
 
     def shutdown(self, wait: bool = True) -> None:
         """Shut down the scheduler."""
@@ -95,14 +101,15 @@ class SchedulerService:
             if job.next_run_time and job.next_run_time < now:
                 logger.warning(
                     f"Job '{job.id}' missed its scheduled time "
-                    f"({job.next_run_time}). Rescheduling."
+                    f"({job.next_run_time}). Held for review."
                 )
                 self._missed_jobs.append({
                     "job_id": job.id,
                     "scheduled_time": job.next_run_time.isoformat(),
                     "detected_at": now.isoformat(),
                 })
-                # APScheduler's misfire_grace_time handles re-execution
+                # Persistently hold missed jobs; never burst-publish after downtime.
+                self._scheduler.pause_job(job.id)
                 reconciled += 1
 
         if reconciled:
@@ -117,6 +124,7 @@ class SchedulerService:
         hours: int = 0,
         kwargs: Optional[dict] = None,
         replace_existing: bool = True,
+        persistent: bool = True,
     ) -> str:
         """Add a recurring interval job."""
         if not self._scheduler:
@@ -128,6 +136,8 @@ class SchedulerService:
             id=job_id,
             kwargs=kwargs or {},
             replace_existing=replace_existing,
+            jobstore="default" if persistent else "runtime",
+            executor="default" if persistent else "runtime",
         )
         logger.info(f"Added interval job: {job_id}")
         return job.id
@@ -149,7 +159,10 @@ class SchedulerService:
 
         if cron_expression:
             parts = cron_expression.split()
+            if len(parts) != 5:
+                raise ValueError("Cron expression must have exactly five fields")
             trigger = CronTrigger(
+                timezone="Asia/Kolkata",
                 minute=parts[0] if len(parts) > 0 else None,
                 hour=parts[1] if len(parts) > 1 else None,
                 day=parts[2] if len(parts) > 2 else None,
@@ -158,7 +171,7 @@ class SchedulerService:
             )
         else:
             trigger = CronTrigger(
-                hour=hour, minute=minute, day_of_week=day_of_week
+                hour=hour, minute=minute, day_of_week=day_of_week, timezone="Asia/Kolkata"
             )
 
         job = self._scheduler.add_job(
@@ -178,7 +191,11 @@ class SchedulerService:
         run_at: datetime,
         kwargs: Optional[dict] = None,
     ) -> str:
-        """Add a one-time job to run at a specific time."""
+        """Add a one-time job to run at an explicit timezone-aware future time."""
+        if run_at.tzinfo is None or run_at.utcoffset() is None:
+            raise ValueError("Schedule requires an explicit timezone")
+        if run_at <= datetime.now(timezone.utc):
+            raise ValueError("Schedule must be in the future")
         if not self._scheduler:
             self.initialize()
 
@@ -258,7 +275,9 @@ class SchedulerService:
         return self._missed_jobs
 
     def _on_job_executed(self, event) -> None:
-        """Handle successful job execution."""
+        """Handle successful persisted job execution."""
+        if event.jobstore == "runtime":
+            return
         self._job_history.append({
             "job_id": event.job_id,
             "status": "success",

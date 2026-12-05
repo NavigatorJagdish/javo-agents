@@ -10,7 +10,41 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: javo-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+      - name: Install pinned audit package manager
+        run: npm install --global pnpm@12.18.0 --ignore-scripts --no-audit --no-fund
+      - name: Audit all three locked JavaScript dependency graphs
+        shell: bash
+        run: |
+          result=0
+          npm audit --prefix apps/dashboard --package-lock-only --json > "$RUNNER_TEMP/dashboard-audit.json" || result=1
+          pnpm --dir apps/windows audit --json > "$RUNNER_TEMP/windows-audit.json" || result=1
+          pnpm --dir apps/website audit --json > "$RUNNER_TEMP/website-audit.json" || result=1
+          exit "$result"
+      - name: Retain dependency reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: javascript-dependency-audits
+          path: |
+            ${{ runner.temp }}/dashboard-audit.json
+            ${{ runner.temp }}/windows-audit.json
+            ${{ runner.temp }}/website-audit.json
+          if-no-files-found: ignore
+
   secret-scan:
     runs-on: ubuntu-latest
     steps:
