@@ -1,7 +1,12 @@
 overrides:
-  # Current builder consumers use the named matcher API retained in11.
-  'minimatch@>=9 <11': 11.0.9
+  # Current builder consumers use the named matcher API retained in 11.
+  'minimatch@>=9 <11.0.10': 11.0.10
+  # Both legacy consumers below are patched for glob’s named promise API.
+  '@electron/asar@3.4.1>glob': 14.0.6
+  'rimraf@2.6.3>glob': 14.0.6
   'cross-spawn@>=7 <7.1.2': 7.1.2
   'tar@>=7 <8.1.0': 8.1.0
 patchedDependencies:
   node-gyp@12.4.0: patches/node-gyp@12.4.0.patch
+  '@electron/asar@3.4.1': patches/electron-asar@3.4.1.patch
+  rimraf@2.6.3: patches/rimraf@2.6.3.patch
