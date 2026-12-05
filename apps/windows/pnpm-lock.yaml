@@ -13,7 +13,7 @@ overrides:
 
 patchedDependencies:
   '@electron/asar@3.4.1': fc84ae67858f52722ecbcf056643ed4146e86d656b357ae34f35a92c35a16bd4
-  node-gyp@12.4.0: 81132e067073aba6e40440f264c5359a48730cd0a793b0e01006da09f0f54bfb
+  node-gyp@12.4.0: d43515aff47bb28824475c517792d5a903f15727aa377b447a4ea09f38ea20f5
   rimraf@2.6.3: e1202fac12a231e4c378ac207d21099bfbfea3c3fc021793b92cea5fccc04b92
 
 importers:
@@ -1126,7 +1126,7 @@ snapshots:
       debug: 4.4.3(supports-color@7.2.0)
       node-abi: 4.40.0
       node-api-version: 0.2.1
-      node-gyp: 12.4.0(patch_hash=81132e067073aba6e40440f264c5359a48730cd0a793b0e01006da09f0f54bfb)
+      node-gyp: 12.4.0(patch_hash=d43515aff47bb28824475c517792d5a903f15727aa377b447a4ea09f38ea20f5)
       read-binary-file-arch: 1.0.6(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
@@ -1898,7 +1898,7 @@ snapshots:
     dependencies:
       semver: 7.7.4
 
-  node-gyp@12.4.0(patch_hash=81132e067073aba6e40440f264c5359a48730cd0a793b0e01006da09f0f54bfb):
+  node-gyp@12.4.0(patch_hash=d43515aff47bb28824475c517792d5a903f15727aa377b447a4ea09f38ea20f5):
     dependencies:
       env-paths: 2.2.1
       exponential-backoff: 3.1.3
