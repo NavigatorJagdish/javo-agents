@@ -64,11 +64,11 @@ export default function VoicePage() {
             },
           ].map((card) => (
             <div key={card.title} className="glass-card p-6">
-              <card.icon className="h-6 w-6 text-[#00E5FF]" />
+              <card.icon className="h-6 w-6 text-[#C8B184]" />
               <h2 className="mt-3 font-display text-lg font-bold text-slate-900 dark:text-white">
                 {card.title}
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#E2E6F0]/80">
+              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#F4F1EA]/80">
                 {card.body}
               </p>
             </div>

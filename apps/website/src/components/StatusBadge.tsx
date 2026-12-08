@@ -5,9 +5,9 @@ const STATUS_STYLES: Record<IntegrationStatus, string> = {
   Supported:
     'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
   Beta:
-    'border-[#00E5FF]/40 bg-[#00E5FF]/10 text-[#007B8F] dark:text-[#00E5FF]',
+    'border-[#C8B184]/40 bg-[#C8B184]/10 text-[#816934] dark:text-[#C8B184]',
   Planned:
-    'border-[#8B5CF6]/40 bg-[#8B5CF6]/10 text-[#6D28D9] dark:text-[#A78BFA]',
+    'border-[#B69B66]/40 bg-[#B69B66]/10 text-[#6D28D9] dark:text-[#C8B184]',
   Unavailable:
     'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300',
 };
@@ -22,9 +22,9 @@ export function StatusBadge({ status }: { status: IntegrationStatus }) {
           status === 'Supported'
             ? 'bg-emerald-400'
             : status === 'Beta'
-              ? 'bg-[#00E5FF]'
+              ? 'bg-[#C8B184]'
               : status === 'Planned'
-                ? 'bg-[#8B5CF6]'
+                ? 'bg-[#B69B66]'
                 : 'bg-amber-400'
         }`}
       />

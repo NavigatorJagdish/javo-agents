@@ -1,10 +1,9 @@
+const pages = process.env.GITHUB_PAGES === 'true';
 /** @type {import('next').NextConfig} */
-const nextConfig = {
+const config = {
   output: 'export',
   trailingSlash: true,
-  images: {
-    unoptimized: true,
-  },
+  basePath: pages ? '/javo-agents' : '',
+  images: { unoptimized: true },
 };
-
-export default nextConfig;
+export default config;

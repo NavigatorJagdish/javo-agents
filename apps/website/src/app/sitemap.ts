@@ -6,6 +6,7 @@ export const dynamic = 'force-static';
 const ROUTES = [
   '',
   '/features',
+  '/workspace',
   '/agents',
   '/how-it-works',
   '/download',
@@ -28,7 +29,6 @@ const ROUTES = [
 export default function sitemap(): MetadataRoute.Sitemap {
   return ROUTES.map((route) => ({
     url: `${SITE_CONFIG.websiteUrl}${route}/`,
-    lastModified: new Date('2026-11-12'),
     changeFrequency: 'weekly',
     priority: route === '' ? 1 : 0.7,
   }));

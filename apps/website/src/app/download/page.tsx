@@ -16,7 +16,7 @@ import { SITE_CONFIG } from '@/data/site';
 export const metadata: Metadata = {
   title: 'Download',
   description:
-    'Download Javo Agents v0.1.0-alpha for Windows and Android Companion. System requirements, SHA-256 verification instructions, and source-available setup.',
+    'Explore local Windows development setup, requirements and source. Android delivery and signed public installers remain in development.',
 };
 
 export default function DownloadPage() {
@@ -26,20 +26,20 @@ export default function DownloadPage() {
         badge={`Version ${SITE_CONFIG.version} · ${SITE_CONFIG.releaseStatus}`}
         title="Download"
         highlight="Javo Agents"
-        subtitle="Free ($0/month), open-source MIT software. Run the Windows Local Runtime from source or official GitHub Releases, and pair your Android Companion over LAN."
+        subtitle="MIT-licensed development preview. Explore the Windows source and local setup; Android delivery, secure pairing and signed public distribution remain in development."
       />
 
       <section className="mx-auto max-w-7xl space-y-10 px-4 py-14 sm:px-6 lg:px-8">
         {/* Honest Availability Notice */}
-        <div className="rounded-2xl border border-[#00E5FF]/35 bg-[#00E5FF]/10 p-5 text-sm text-slate-800 dark:text-[#E2E6F0]">
+        <div className="rounded-2xl border border-[#C8B184]/35 bg-[#C8B184]/10 p-5 text-sm text-slate-800 dark:text-[#F4F1EA]">
           <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#008BA3] dark:text-[#00E5FF]" />
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#816934] dark:text-[#C8B184]" />
             <div>
               <p className="font-semibold text-slate-900 dark:text-white">
                 Honest Release Status: v0.1.0-alpha (Source Available / Pre-Release)
               </p>
-              <p className="mt-1 text-slate-700 dark:text-[#E2E6F0]/85">
-                Signed Windows NSIS installers and Google Play Store listings are tracked on our release pipeline. Today, you can run directly from the verified GitHub repository or inspect release artifacts on GitHub Releases—we never publish broken placeholder download links.
+              <p className="mt-1 text-slate-700 dark:text-[#F4F1EA]/85">
+                Unsigned Windows installers have passed isolated development checks. Signed consumer installers, clean-PC acceptance and Android store delivery are still pending. Use the source repository and inspect any available build artifacts before installing.
               </p>
             </div>
           </div>
@@ -51,7 +51,7 @@ export default function DownloadPage() {
           <div id="windows" className="glass-card flex flex-col justify-between p-6 sm:p-8">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#00E5FF]/15 px-3 py-1 text-xs font-semibold text-[#007B8F] dark:text-[#00E5FF]">
+                <span className="inline-flex items-center gap-2 rounded-full bg-[#C8B184]/15 px-3 py-1 text-xs font-semibold text-[#816934] dark:text-[#C8B184]">
                   <Monitor className="h-3.5 w-3.5" />
                   Windows Desktop &amp; Local Runtime
                 </span>
@@ -63,14 +63,14 @@ export default function DownloadPage() {
               <h2 className="mt-4 font-display text-2xl font-bold text-slate-900 dark:text-white">
                 Javo Agents for Windows
               </h2>
-              <p className="mt-2 text-sm text-slate-600 dark:text-[#E2E6F0]/80">
-                Includes the Electron tray shell, React + TypeScript Dashboard, Python FastAPI Local Runtime, 29 specialist agents, and Ollama / whisper.cpp integration.
+              <p className="mt-2 text-sm text-slate-600 dark:text-[#F4F1EA]/80">
+                Includes a Windows tray shell, authenticated dashboard and local runtime. Supported workflows, optional Ollama conversation and Kokoro/Whisper speech are available; most specialist execution remains unfinished.
               </p>
 
               <h3 className="mt-6 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
                 System Requirements
               </h3>
-              <ul className="mt-3 space-y-2 text-sm text-slate-700 dark:text-[#E2E6F0]/90">
+              <ul className="mt-3 space-y-2 text-sm text-slate-700 dark:text-[#F4F1EA]/90">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
                   <span>OS: {SITE_CONFIG.windowsMinSpecs.os}</span>
@@ -111,11 +111,11 @@ export default function DownloadPage() {
           <div id="android" className="glass-card flex flex-col justify-between p-6 sm:p-8">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#8B5CF6]/15 px-3 py-1 text-xs font-semibold text-[#6D28D9] dark:text-[#A78BFA]">
+                <span className="inline-flex items-center gap-2 rounded-full bg-[#B69B66]/15 px-3 py-1 text-xs font-semibold text-[#6D28D9] dark:text-[#C8B184]">
                   <Smartphone className="h-3.5 w-3.5" />
                   Android Companion App
                 </span>
-                <span className="rounded-full border border-[#00E5FF]/40 px-2.5 py-0.5 text-xs font-medium text-[#007B8F] dark:text-[#00E5FF]">
+                <span className="rounded-full border border-[#C8B184]/40 px-2.5 py-0.5 text-xs font-medium text-[#816934] dark:text-[#C8B184]">
                   Beta / Source Ready
                 </span>
               </div>
@@ -123,14 +123,14 @@ export default function DownloadPage() {
               <h2 className="mt-4 font-display text-2xl font-bold text-slate-900 dark:text-white">
                 Javo Agents for Android
               </h2>
-              <p className="mt-2 text-sm text-slate-600 dark:text-[#E2E6F0]/80">
+              <p className="mt-2 text-sm text-slate-600 dark:text-[#F4F1EA]/80">
                 Native Jetpack Compose companion with Keystore-encrypted QR pairing, offline Room draft cache, Approval Inbox, and push-to-talk Voice Mode.
               </p>
 
               <h3 className="mt-6 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
                 Requirements &amp; Pairing
               </h3>
-              <ul className="mt-3 space-y-2 text-sm text-slate-700 dark:text-[#E2E6F0]/90">
+              <ul className="mt-3 space-y-2 text-sm text-slate-700 dark:text-[#F4F1EA]/90">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
                   <span>OS: {SITE_CONFIG.androidMinSpecs.os}</span>
@@ -172,26 +172,26 @@ export default function DownloadPage() {
         <div className="grid gap-8 lg:grid-cols-2">
           <div className="glass-card p-6">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-              <Terminal className="h-4 w-4 text-[#00E5FF]" />
+              <Terminal className="h-4 w-4 text-[#C8B184]" />
               Run From Verified Source (PowerShell)
             </div>
             <pre className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100 dark:border-white/10">
-{`git clone https://github.com/javo-agents/javo-agents.git
+{`git clone https://github.com/NavigatorJagdish/javo-agents.git
 cd javo-agents
 .\\scripts\\setup-windows.ps1
 .\\scripts\\start-windows.ps1`}
             </pre>
-            <p className="mt-3 text-xs text-slate-600 dark:text-[#E2E6F0]/75">
+            <p className="mt-3 text-xs text-slate-600 dark:text-[#F4F1EA]/75">
               Starts the FastAPI Local Runtime on <code className="font-mono">127.0.0.1:8000</code> and the Dashboard UI locally.
             </p>
           </div>
 
           <div className="glass-card p-6">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-              <FileCheck2 className="h-4 w-4 text-[#8B5CF6]" />
+              <FileCheck2 className="h-4 w-4 text-[#B69B66]" />
               SHA-256 Checksum Verification Guide
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-[#E2E6F0]/80">
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-[#F4F1EA]/80">
               Whenever downloading packaged Windows `.exe` or Android `.apk` files from GitHub Releases, always compare your local SHA-256 digest against the <code className="font-mono">SHA256SUMS.txt</code> file published in that exact release tag:
             </p>
             <pre className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100 dark:border-white/10">

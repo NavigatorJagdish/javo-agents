@@ -40,7 +40,7 @@ export function FaqExplorer() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search FAQs..."
             aria-label="Search FAQs"
-            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-[#00E5FF] focus:outline-none dark:border-white/15 dark:bg-[#111836] dark:text-white"
+            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-[#C8B184] focus:outline-none dark:border-white/15 dark:bg-[#111112] dark:text-white"
           />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -51,8 +51,8 @@ export function FaqExplorer() {
               onClick={() => setCategory(cat)}
               className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
                 category === cat
-                  ? 'bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6] text-[#0B1026]'
-                  : 'border border-slate-300 bg-white text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-[#E2E6F0]'
+                  ? 'bg-gradient-to-r from-[#C8B184] to-[#B69B66] text-[#09090A]'
+                  : 'border border-slate-300 bg-white text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-[#F4F1EA]'
               }`}
             >
               {cat}
@@ -73,7 +73,7 @@ export function FaqExplorer() {
                 className="flex w-full items-center justify-between gap-4 p-5 text-left"
               >
                 <div>
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#007B8F] dark:text-[#00E5FF]">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#816934] dark:text-[#C8B184]">
                     {item.category}
                   </span>
                   <h2 className="mt-1 font-display text-base font-bold text-slate-900 dark:text-white sm:text-lg">
@@ -82,12 +82,12 @@ export function FaqExplorer() {
                 </div>
                 <ChevronDown
                   className={`h-5 w-5 shrink-0 text-slate-400 transition-transform ${
-                    isOpen ? 'rotate-180 text-[#00E5FF]' : ''
+                    isOpen ? 'rotate-180 text-[#C8B184]' : ''
                   }`}
                 />
               </button>
               {isOpen && (
-                <div className="border-t border-slate-200 px-5 pb-5 pt-4 text-sm leading-relaxed text-slate-600 dark:border-white/10 dark:text-[#E2E6F0]/85">
+                <div className="border-t border-slate-200 px-5 pb-5 pt-4 text-sm leading-relaxed text-slate-600 dark:border-white/10 dark:text-[#F4F1EA]/85">
                   {item.answer}
                 </div>
               )}
