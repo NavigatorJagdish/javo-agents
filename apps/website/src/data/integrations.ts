@@ -101,13 +101,13 @@ export const INTEGRATIONS: IntegrationItem[] = [
     authMethod: 'OAuth 2.0 (User Google Cloud Project)',
     costModel: 'YouTube Data API Free Daily Quota',
     summary:
-      'Supports scheduled video metadata/uploads after approval, comment fetching, and verified channel analytics snapshots.',
+      'Reviewed video submissions with explicit privacy and a provider receipt check; live YouTube acceptance is still pending.',
     capabilities: [
       'Draft video title, description, tags, and upload queue after approval',
       'Comment triage and approved reply posting',
       'Channel statistics sync into Weekly Analyst',
     ],
-    limitations: 'Beta: requires configuring your own Google Cloud OAuth consent screen for unverified personal projects.',
+    limitations: 'Set up a compatible Google Desktop OAuth client and authorize the exact channel. Preview features do not imply live publishing or analytics are verified.',
   },
   {
     id: 'facebook-pages',

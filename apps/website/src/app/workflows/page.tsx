@@ -6,42 +6,34 @@ import { InteractiveWorkflowDemo } from '@/components/InteractiveWorkflowDemo';
 export const metadata: Metadata = {
   title: 'Workflow Automation',
   description:
-    'Visual 16-node workflow automation with Folder Watcher, AI Prompt, Condition, Approval Gate, Retry, and Publish nodes.',
+    'Explore revisioned local workflows, supported node types, owner review and a browser-only demo.',
 };
 
 const NODE_TYPES = [
-  { name: 'Trigger', group: 'Entry', desc: 'Manual or API-triggered workflow start.' },
-  { name: 'Schedule', group: 'Entry', desc: 'Persistent APScheduler cron or interval trigger.' },
-  { name: 'Folder Watcher', group: 'Entry', desc: 'Fires when new media enters watched local directories.' },
-  { name: 'Account Event', group: 'Entry', desc: 'Reacts to new comments or verified channel updates.' },
-  { name: 'Content Analyzer', group: 'AI & Data', desc: 'Extracts duration, format, and metadata locally.' },
-  { name: 'AI Prompt', group: 'AI & Data', desc: 'Runs routed Ollama or sanitized Gemini prompt step.' },
-  { name: 'Condition', group: 'Logic', desc: 'Deterministic branching based on scores or tags.' },
-  { name: 'Approval', group: 'Safety', desc: 'Pauses workflow until human approves on Desktop/Android/Telegram.' },
-  { name: 'Publish', group: 'Action', desc: 'Executes approved upload/post to connected channel.' },
-  { name: 'Comment Reply', group: 'Action', desc: 'Posts approved reply via official platform connector.' },
-  { name: 'Notification', group: 'Action', desc: 'Sends structured summary to Dashboard, Android, or Telegram.' },
-  { name: 'Analytics', group: 'AI & Data', desc: 'Reads verified local platform snapshots without guessing.' },
-  { name: 'Delay', group: 'Flow', desc: 'Enforces cooldown spacing between consecutive actions.' },
-  { name: 'Retry', group: 'Resilience', desc: 'Bounded exponential backoff for transient network errors.' },
-  { name: 'Error Handler', group: 'Resilience', desc: 'Routes failures cleanly to Recovery Agent (Agent 20).' },
-  { name: 'End', group: 'Flow', desc: 'Finalizes execution and seals local SQLite audit trail.' },
+  { name: 'Manual trigger', group: 'Entry', desc: 'Start a saved graph with reviewed input.' },
+  { name: 'AI prompt', group: 'Drafting', desc: 'Draft text through a supported configured model.' },
+  { name: 'Condition', group: 'Logic', desc: 'Choose a branch from saved data, not from executable code.' },
+  { name: 'Delay', group: 'Flow', desc: 'Wait within the supported local runtime limits.' },
+  { name: 'Check social connection', group: 'Read-only', desc: 'Verify the saved account grant. Does not publish.' },
+  { name: 'Suggest posting time', group: 'Read-only', desc: 'Return a suggested slot for review; does not arm it.' },
+  { name: 'Approval', group: 'Owner review', desc: 'Pause at a saved checkpoint and let the owner decide.' },
+  { name: 'End', group: 'Flow', desc: 'Finish the run and keep the result in its history.' },
 ];
 
 export default function WorkflowsPage() {
   return (
     <div>
       <PageHeader
-        badge="16-Node Visual DAG Engine"
+        badge="Reviewed local workflows"
         title="Workflow"
         highlight="Automation"
-        subtitle="Combine local folder triggers, deterministic policy checks, AI drafting, and human approval gates inside a persistent DAG engine."
+        subtitle="Build a graph with supported steps, save its revision and inspect actual output at review. Timed social publishing is configured separately in Content."
       >
         <Link href="/features" className="btn-primary">
-          Explore Supervised Autopilot
+          Read the feature guide
         </Link>
         <Link href="/agents" className="btn-secondary">
-          Meet Agent 24 (Workflow Automation)
+          Explore the agent catalog
         </Link>
       </PageHeader>
 
@@ -50,10 +42,10 @@ export default function WorkflowsPage() {
 
         <div>
           <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-            All 16 Supported Workflow Node Types
+            Supported local workflow steps
           </h2>
           <p className="mt-1 text-sm text-slate-600 dark:text-[#F4F1EA]/80">
-            Defined in <code className="font-mono">packages/workflow-schema</code> and executed by Workflow Automation (Agent 24).
+            This is the supported local path. Not every concept in the editor can execute, and the web example never publishes.
           </p>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

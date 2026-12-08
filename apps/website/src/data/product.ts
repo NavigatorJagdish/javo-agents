@@ -1,18 +1,31 @@
-export const productGroups = [
-  { title: 'Create', intro: 'Go from a rough idea to something you can review.', features: [
-    { name: 'AI workspace', status: 'Preview', text: 'Draft and revise in chat with a configured local Ollama, OpenAI or Gemini provider.', href: '/workspace' },
-    { name: 'Voice Studio', status: 'Setup required', text: 'Generate speech, adjust delivery and transcribe audio with supported installed engines.', href: '/voice' },
-    { name: 'Content library', status: 'Preview', text: 'Import local assets, keep captions and publishing options together, and preview the exact draft before review.', href: '/how-it-works' },
-  ] },
-  { title: 'Run', intro: 'Automate the repeatable work and keep the final decision.', features: [
-    { name: 'Workflow builder', status: 'Preview', text: 'Build revisioned graphs with manual triggers, branches, model steps and owner approval checkpoints.', href: '/workflows' },
-    { name: 'Reviewed publishing', status: 'Setup required', text: 'Connect supported accounts through official APIs. Review the exact destination and visibility, then check the receipt after a submission. Live YouTube acceptance is still pending.', href: '/integrations' },
-    { name: 'Timers & external engines', status: 'Setup required', text: 'Arm supported reviewed timers and connect a separately configured n8n runner. Workflows do not automatically replay uncertain publications.', href: '/workflows' },
-  ] },
-  { title: 'Manage', intro: 'See what ran, where data went and who approved it.', features: [
-    { name: 'Goals & team', status: 'Preview', text: 'Track goals, measurements and run history. Use supported specialists; the rest of the AI team is roadmap, not active automation.', href: '/agents' },
-    { name: 'Provider & usage controls', status: 'Setup required', text: 'Choose local or configured cloud models, manage saved credentials and review usage. Cloud calls send requests to the provider you choose.', href: '/security' },
-    { name: 'Backup & recovery', status: 'Preview', text: 'Export an encrypted database snapshot and restore offline to a separate profile. This does not include vault keys or original media.', href: '/security' },
-    { name: 'Android & cloud', status: 'Experimental', text: 'The Android companion and cloud deployment are still being tested. The first release focus is the Windows desktop.', href: '/roadmap' },
-  ] },
-] as const;
+export type Capability = { name:string; status:'Preview'|'Setup required'|'Experimental'; does:string; example:string; setup:string; href:string };
+type Group = { id:string; label:string; subtitle:string; features:Capability[] };
+
+export const productGroups: Group[] = [
+ {id:'create',label:'Create',subtitle:'Work from the source material, not from a blank screen.',features:[
+  {name:'AI chat & drafting',status:'Setup required',does:'Draft, revise and ask follow-up questions with a compatible local or cloud model.',example:'Turn a rough brief into a Short title, caption and outline, then edit the draft.',setup:'Select a compatible model and configure its provider. Cloud requests leave your machine.',href:'/workspace'},
+  {name:'Media & content library',status:'Preview',does:'Import files into the workspace and keep asset details, captions and publishing options together.',example:'Bring in a local MP4 and prepare its metadata before choosing a destination.',setup:'Use a supported file in an allowed workspace location. Importing is not publishing.',href:'/how-it-works'},
+  {name:'Voice Studio & transcription',status:'Setup required',does:'Generate speech with an installed engine, adjust delivery and transcribe supported audio.',example:'Start with a Hindi script, audition a supported voice, then export the result locally.',setup:'Install or configure supported speech engines and voices. Language quality depends on the engine and voice.',href:'/voice'},
+  {name:'Research & trend inputs',status:'Setup required',does:'Bring source material and supported trend results into a creator draft.',example:'Review a sourced trend and use it as one input to an original video idea.',setup:'Some lookups need a configured provider. Draft suggestions are not verified performance predictions.',href:'/workflows'},
+ ]},
+ {id:'automate',label:'Automate',subtitle:'Build repeatable flows without giving a workflow the final say.',features:[
+  {name:'Visual workflow builder',status:'Preview',does:'Connect manual triggers, supported model steps, conditions and approval nodes in a versioned graph.',example:'Generate a caption when the brief is complete; route an incomplete brief to review.',setup:'Use supported node types in the local runtime. Review and save a graph revision before running.',href:'/workflows'},
+  {name:'Human approval steps',status:'Preview',does:'Pause a reviewed flow for a decision and continue supported work without replaying earlier steps.',example:'Hold a draft for edits instead of sending it to a connected platform.',setup:'The app binds approval to the reviewed payload. Edits or a grant change can require a new approval.',href:'/workflows'},
+  {name:'Reviewed timers & stop controls',status:'Preview',does:'Arm supported reviewed actions or pause local admission. Inspect saved run state before resuming.',example:'Choose a planned time for an approved item instead of publishing immediately.',setup:'Run the configured local runtime. Emergency stop cannot undo a request a provider already accepted.',href:'/workflows'},
+  {name:'n8n & external integrations',status:'Setup required',does:'Use a separately configured runner for supported, reviewed external flows.',example:'Send an approved local draft through a configured routing workflow and inspect its result.',setup:'Install a supported runner separately and grant only the required access. Not every n8n node is supported.',href:'/integrations'},
+ ]},
+ {id:'publish',label:'Publish',subtitle:'Check the account, content and destination before anything goes out.',features:[
+  {name:'Social accounts & brand profiles',status:'Preview',does:'Keep account records and per-account brand guidance locally, separately from credentials.',example:'Save a Hindi channel’s tone and topics before connecting its official grant.',setup:'An @handle is a planning record, not a verified connection.',href:'/integrations'},
+  {name:'Official platform connections',status:'Setup required',does:'Connect supported YouTube, Facebook Page and Instagram Professional destinations through official grants.',example:'Check the exact YouTube channel and complete the owner’s Google consent flow.',setup:'Use a suitable developer app and provider permissions. The Windows YouTube dialog was tested; the real account connection and upload are still pending.',href:'/integrations'},
+  {name:'Reviewed publishing & receipts',status:'Setup required',does:'Compare the submitted snapshot against the provider response, including YouTube visibility where supported.',example:'Choose Private, check the clip and channel in the review, then check its receipt.',setup:'Real actions require a verified destination and approval. A submitted or unknown result is not a reason to retry blindly.',href:'/how-it-works'},
+  {name:'Telegram companion controls',status:'Setup required',does:'Use the supported allowlisted bot flow for compatible owner actions and status.',example:'Check a saved review from an approved Telegram account.',setup:'Configure your own bot and allowed owner identity. This is not public access to the local API.',href:'/integrations'},
+ ]},
+ {id:'operate',label:'Operate',subtitle:'Keep an eye on what ran, where data went and what’s recoverable.',features:[
+  {name:'Goals & measurements',status:'Preview',does:'Save goals, milestones and source-labelled measurements with progress history.',example:'Track weekly output against a manually entered measurement.',setup:'Manual entries are not independent platform analytics.',href:'/docs'},
+  {name:'AI team & specialists',status:'Preview',does:'Manage specialist definitions and run the supported subset with saved results.',example:'Use a supported budget or goal check; inspect what it returned.',setup:'Catalog entries and roadmap roles are not all runnable agents.',href:'/agents'},
+  {name:'Provider usage & credentials',status:'Setup required',does:'Choose providers, manage their stored credentials and review usage records.',example:'Compare local and cloud usage before changing a default provider.',setup:'Use your own approved access. Check third-party quotas and charges separately.',href:'/security'},
+  {name:'Encrypted backup & recovery',status:'Preview',does:'Export an encrypted database snapshot and stage an offline restore in a separate profile.',example:'Recover a test record without overwriting the live workspace.',setup:'Keep the backup key separately. Original media, provider vault and machine keys are outside this snapshot.',href:'/security'},
+  {name:'Android companion',status:'Experimental',does:'A companion path for supported workspace actions is in development.',example:'Try pairing only in an approved test environment.',setup:'Not a production Android release or a requirement for Windows.',href:'/roadmap'},
+  {name:'Cloud runtime',status:'Experimental',does:'A separate deployment path is being evaluated alongside the Windows-first product.',example:'Review deployment documentation without exposing a local owner endpoint.',setup:'No managed Javo cloud account or production service is offered here.',href:'/roadmap'},
+ ]},
+];

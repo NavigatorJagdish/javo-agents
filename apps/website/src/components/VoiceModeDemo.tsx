@@ -62,7 +62,7 @@ export function VoiceModeDemo() {
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C8B184]/40 bg-[#C8B184]/10 px-3 py-1 text-xs font-semibold text-[#816934] dark:text-[#C8B184]">
             <Mic className="h-3.5 w-3.5" />
-            Simulated Voice Mode Preview (whisper.cpp + Piper TTS)
+            Voice Studio · browser-only example
           </span>
           <h3 className="mt-2 font-display text-xl font-bold text-slate-900 dark:text-white">
             Speak Naturally in Hindi, Hinglish, or English
@@ -91,14 +91,14 @@ export function VoiceModeDemo() {
         <div className="lg:col-span-5">
           <div className="rounded-2xl border border-slate-200 bg-slate-950 p-6 text-center dark:border-white/10 dark:bg-[#080C1D]">
             <p className="text-xs font-semibold uppercase tracking-widest text-[#C8B184]">
-              Wake Word: &ldquo;Javo&rdquo; · State: {waveState}
+              Sample state: {waveState}
             </p>
             <div className="my-5">
               <WaveformGraphic state={waveState} />
             </div>
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-300">
               <ShieldCheck className="h-3.5 w-3.5" />
-              100% Offline Audio Processing
+              No real audio processed
             </div>
           </div>
 
@@ -145,7 +145,7 @@ export function VoiceModeDemo() {
           <div className="rounded-2xl border border-[#C8B184]/30 bg-[#C8B184]/5 p-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#816934] dark:text-[#C8B184]">
               <Volume2 className="h-3.5 w-3.5" />
-              3. Piper TTS Local Reply
+              3. Sample spoken reply
             </div>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-800 dark:text-[#F4F1EA]">
               {sample.response}
