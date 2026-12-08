@@ -25,7 +25,7 @@ export default function FaqPage() {
             <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
               Still have questions?
             </h3>
-            <p className="text-sm text-slate-600 dark:text-[#E2E6F0]/80">
+            <p className="text-sm text-slate-600 dark:text-[#F4F1EA]/80">
               Browse the 12 setup guides or open a topic on GitHub Discussions.
             </p>
           </div>

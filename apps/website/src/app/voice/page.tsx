@@ -5,22 +5,22 @@ import { PageHeader } from '@/components/PageHeader';
 import { VoiceModeDemo } from '@/components/VoiceModeDemo';
 
 export const metadata: Metadata = {
-  title: 'Voice Mode (Javo Wake Word)',
+  title: 'Voice Studio',
   description:
-    'Offline-first Voice Mode with "Javo" wake word, Hindi, Hinglish, and English understanding, whisper.cpp STT, and Piper TTS.',
+    'Explore configured Windows speech, transcription and Voice Studio. The website demo uses sample data.',
 };
 
 export default function VoicePage() {
   return (
     <div>
       <PageHeader
-        badge="Local whisper.cpp + Piper TTS"
-        title="Voice Assistant in"
-        highlight="Hindi, Hinglish & English"
-        subtitle='Trigger tasks with the "Javo" wake word or push-to-talk. Speech is transcribed locally via whisper.cpp and spoken back via Piper TTS—no cloud audio uploads.'
+        badge="Windows audio preview"
+        title="Make audio with"
+        highlight="Voice Studio"
+        subtitle="Write a script, try a configured voice, or transcribe supported audio. Voice availability and language quality depend on the engine you install."
       >
         <Link href="/download" className="btn-primary">
-          Download Windows + Android
+          Windows setup
         </Link>
         <Link href="/docs#voice-mode" className="btn-secondary">
           Voice Setup Docs
@@ -34,41 +34,41 @@ export default function VoicePage() {
           {[
             {
               icon: Mic,
-              title: 'Wake Word & Push-to-Talk',
-              body: 'Say "Javo" hands-free on Windows or use push-to-talk on Android to minimize battery and microphone active time.',
+              title: 'Voice Chat',
+              body: 'Try supported speech controls in the Windows preview. Continuous hands-free wake-word behavior is not a release promise.',
             },
             {
               icon: Globe,
               title: 'Bilingual & Hinglish Routing',
-              body: 'Designed for Indian and global creators alike—switch seamlessly between English, Hindi, and mixed Hinglish commands.',
+              body: 'Try English and supported Hindi voices; mixed-language recognition and pronunciation need checking with your actual script.',
             },
             {
               icon: ShieldCheck,
-              title: 'Zero Cloud Audio Upload',
-              body: 'whisper.cpp executes offline inside your local Windows environment; recordings are never shipped to remote voice servers.',
+              title: 'Local engine option',
+              body: 'A configured local speech engine can process supported audio locally. Optional providers and chat services have separate data flows.',
             },
             {
               icon: Cpu,
-              title: '8GB RAM Auto-Unload',
-              body: 'Resource Optimizer loads quantized Whisper models only during voice sessions and frees RAM before Ollama generates long drafts.',
+              title: 'Model and hardware fit',
+              body: 'Choose compatible voices and transcription models for your CPU, memory and storage.',
             },
             {
               icon: Volume2,
-              title: 'Piper Neural TTS',
-              body: 'Fast, lightweight local text-to-speech reads back approval counts, task confirmations, and daily summaries.',
+              title: 'Audio export',
+              body: 'Use a configured speech engine to render and audition a supported script before exporting.',
             },
             {
               icon: Smartphone,
-              title: 'Android Companion Sync',
-              body: 'Trigger Voice Mode from your Android phone over your paired LAN connection and review transcripts on the go.',
+              title: 'Android is experimental',
+              body: 'The first preview focuses on Windows. Android companion workflows are still in development.',
             },
           ].map((card) => (
             <div key={card.title} className="glass-card p-6">
-              <card.icon className="h-6 w-6 text-[#00E5FF]" />
+              <card.icon className="h-6 w-6 text-[#C8B184]" />
               <h2 className="mt-3 font-display text-lg font-bold text-slate-900 dark:text-white">
                 {card.title}
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#E2E6F0]/80">
+              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#F4F1EA]/80">
                 {card.body}
               </p>
             </div>

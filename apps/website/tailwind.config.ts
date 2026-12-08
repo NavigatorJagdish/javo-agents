@@ -10,30 +10,31 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        slate: {50:'#faf9f6',100:'#f4f1ea',200:'#e6e3dc',300:'#cfcbc2',400:'#a5a196',500:'#827e75',600:'#635f57',700:'#45423d',800:'#272629',900:'#171719',950:'#0b0b0c'},
         navy: {
-          DEFAULT: '#0B1026',
+          DEFAULT: '#09090A',
           50: '#1A2347',
           100: '#151D3D',
-          200: '#111836',
+          200: '#111112',
           300: '#0E142E',
-          400: '#0B1026',
+          400: '#09090A',
           500: '#080C1D',
         },
         cyan: {
-          DEFAULT: '#00E5FF',
+          DEFAULT: '#C8B184',
           400: '#33ECFF',
-          500: '#00E5FF',
+          500: '#C8B184',
           600: '#00B8D4',
-          700: '#008BA3',
+          700: '#816934',
         },
         violet: {
-          DEFAULT: '#8B5CF6',
-          400: '#A78BFA',
-          500: '#8B5CF6',
-          600: '#7C3AED',
+          DEFAULT: '#B69B66',
+          400: '#C8B184',
+          500: '#B69B66',
+          600: '#816934',
         },
         silver: {
-          DEFAULT: '#E2E6F0',
+          DEFAULT: '#F4F1EA',
           muted: '#94A3B8',
         },
       },
@@ -43,8 +44,8 @@ const config: Config = {
         mono: ['JetBrains Mono', 'Cascadia Code', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       boxShadow: {
-        glow: '0 0 30px -5px rgba(0, 229, 255, 0.25)',
-        'glow-violet': '0 0 30px -5px rgba(139, 92, 246, 0.3)',
+        glow: '0 0 30px -5px rgba(200, 177, 132, 0.25)',
+        'glow-violet': '0 0 30px -5px rgba(182, 155, 102, 0.3)',
         card: '0 8px 32px rgba(5, 8, 22, 0.45)',
       },
       animation: {

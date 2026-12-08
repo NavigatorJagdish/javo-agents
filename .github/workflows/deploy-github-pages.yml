@@ -1,6 +1,4 @@
-# Public project website generated from the existing private Javo Agents code.
-# Intentional: the app/desktop PR is not merged. This website preview builds
-# the latest website source from the existing development branch until approval.
+# Deploy only the website version reviewed on main. Never check out an app development branch.
 name: Deploy Javo Website to GitHub Pages
 
 on:
@@ -8,6 +6,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/deploy-github-pages.yml"
+      - "apps/website/**"
   workflow_dispatch:
 
 permissions:
@@ -21,6 +20,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -29,26 +29,26 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       GITHUB_PAGES: "true"
     steps:
-      - name: Checkout Javo website code (existing private development branch)
+      - name: Checkout the reviewed website from main
         uses: actions/checkout@v4
         with:
-          ref: fix/android-ci-and-production-hardening
           persist-credentials: false
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: 12.18.0
+          run_install: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24.22.3"
           cache: pnpm
           cache-dependency-path: apps/website/pnpm-lock.yaml
 
       - name: Install exact dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Validate TypeScript
         run: pnpm run typecheck

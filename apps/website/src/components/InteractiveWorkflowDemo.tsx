@@ -195,14 +195,14 @@ export function InteractiveWorkflowDemo() {
     <div className="glass-card overflow-hidden p-6 sm:p-8">
       <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 dark:border-white/10 md:flex-row md:items-center">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/10 px-3 py-1 text-xs font-semibold text-[#6D28D9] dark:text-[#A78BFA]">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#B69B66]/40 bg-[#B69B66]/10 px-3 py-1 text-xs font-semibold text-[#6D28D9] dark:text-[#C8B184]">
             <Sparkles className="h-3.5 w-3.5" />
             Interactive Demonstration (Simulated Browser Preview)
           </div>
           <h3 className="mt-2 font-display text-xl font-bold text-slate-900 dark:text-white">
             Supervised Autopilot Workflow Explorer
           </h3>
-          <p className="mt-1 text-sm text-slate-600 dark:text-[#E2E6F0]/75">
+          <p className="mt-1 text-sm text-slate-600 dark:text-[#F4F1EA]/75">
             Select a workflow template and step through how Javo Agents enforces local-first privacy and human approval gates.
           </p>
         </div>
@@ -215,8 +215,8 @@ export function InteractiveWorkflowDemo() {
               onClick={() => handleSelectPreset(idx)}
               className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                 idx === presetIndex
-                  ? 'bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6] text-[#0B1026]'
-                  : 'border border-slate-300 bg-white text-slate-700 hover:border-[#00E5FF] dark:border-white/15 dark:bg-white/5 dark:text-[#E2E6F0]'
+                  ? 'bg-gradient-to-r from-[#C8B184] to-[#B69B66] text-[#09090A]'
+                  : 'border border-slate-300 bg-white text-slate-700 hover:border-[#C8B184] dark:border-white/15 dark:bg-white/5 dark:text-[#F4F1EA]'
               }`}
             >
               {item.title}
@@ -238,14 +238,14 @@ export function InteractiveWorkflowDemo() {
                 onClick={() => setActiveStep(idx)}
                 className={`flex-1 rounded-xl border p-3.5 text-left transition-all ${
                   isCurrent
-                    ? 'border-[#00E5FF] bg-[#00E5FF]/10 shadow-glow'
+                    ? 'border-[#C8B184] bg-[#C8B184]/10 shadow-glow'
                     : isCompleted
                       ? 'border-emerald-500/40 bg-emerald-500/10'
-                      : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-white/10 dark:bg-[#0B1026]/70 dark:hover:border-white/25'
+                      : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-white/10 dark:bg-[#09090A]/70 dark:hover:border-white/25'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#007B8F] dark:text-[#00E5FF]">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#816934] dark:text-[#C8B184]">
                     {node.nodeType}
                   </span>
                   {isCompleted ? (
@@ -272,11 +272,11 @@ export function InteractiveWorkflowDemo() {
       </div>
 
       {/* Inspector Panel */}
-      <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-white/10 dark:bg-[#0B1026]/80">
+      <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-white/10 dark:bg-[#09090A]/80">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-[#00E5FF]/15 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#007B8F] dark:text-[#00E5FF]">
+              <span className="rounded-md bg-[#C8B184]/15 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#816934] dark:text-[#C8B184]">
                 Step {activeStep + 1} / {preset.nodes.length}: {currentNode.nodeType}
               </span>
               <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
@@ -287,7 +287,7 @@ export function InteractiveWorkflowDemo() {
             <h4 className="mt-2 text-base font-bold text-slate-900 dark:text-white">
               {currentNode.label} — Agent {currentNode.agent}
             </h4>
-            <p className="mt-1.5 font-mono text-xs leading-relaxed text-slate-700 dark:text-[#E2E6F0]/90">
+            <p className="mt-1.5 font-mono text-xs leading-relaxed text-slate-700 dark:text-[#F4F1EA]/90">
               {currentNode.outputPreview}
             </p>
           </div>
@@ -297,7 +297,7 @@ export function InteractiveWorkflowDemo() {
               <button
                 type="button"
                 onClick={() => setApprovedGate(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-[#0B1026] transition hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-[#09090A] transition hover:bg-emerald-400"
               >
                 <Send className="h-3.5 w-3.5" />
                 Simulate Approve
