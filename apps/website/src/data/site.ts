@@ -5,22 +5,27 @@ export const SITE_CONFIG = {
   releaseStatus: 'Development preview',
   license: 'MIT',
   githubUrl: 'https://github.com/NavigatorJagdish/javo-agents',
-  githubReleasesUrl: 'https://github.com/NavigatorJagdish/javo-agents/releases',
   githubDiscussionsUrl: 'https://github.com/NavigatorJagdish/javo-agents/discussions',
   githubIssuesUrl: 'https://github.com/NavigatorJagdish/javo-agents/issues',
   websiteUrl: 'https://navigatorjagdish.github.io/javo-agents',
-  windowsMinSpecs: {
-    os: 'Windows 10 / 11 (64-bit)',
-    ram: '8 GB RAM minimum (16 GB recommended)',
-    storage: '10 GB free disk space (plus local Ollama models)',
-    runtime: 'Development: Python 3.11+ and Node.js 24; packaged runtime is bundled',
-  },
-  androidMinSpecs: {
-    os: 'Android 10 (API 29) or higher',
-    ram: '4 GB RAM minimum',
-    storage: '250 MB free storage',
-    note: 'Android delivery and secure desktop pairing are in development.',
-  },
+};
+
+const desktopSource = `${SITE_CONFIG.githubUrl}/tree/rebuild/runtime-foundation`;
+
+export const DEVELOPMENT_INSTALL = {
+  desktopSource,
+  androidGuide: `${SITE_CONFIG.githubUrl}/blob/rebuild/runtime-foundation/docs/ANDROID_WORKSPACE_TEST.md`,
+  windowsRequirements: 'Windows 10 or 11 x64, Git, Python 3.11, Node.js 24 and pnpm 12.18.0',
+  windowsCommand: `git clone --branch rebuild/runtime-foundation --single-branch ${SITE_CONFIG.githubUrl}.git
+cd javo-agents
+py -3.11 -m venv services/local-runtime/.venv
+.\\services\\local-runtime\\.venv\\Scripts\\python.exe -m pip install -r services/local-runtime/requirements.txt "apscheduler<4"
+npm --prefix apps/dashboard ci --ignore-scripts --no-audit --no-fund
+npm --prefix apps/dashboard run build
+pnpm --dir apps/windows install --frozen-lockfile --ignore-scripts
+node apps/windows/node_modules/electron/install.js
+pnpm --dir apps/windows run build
+.\\scripts\\start-windows.ps1`,
 };
 
 export const NAV_LINKS = [
