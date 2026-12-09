@@ -297,7 +297,7 @@ const fs=require('node:fs');
     for(const platform of ['facebook','instagram','youtube']){
       await page.getByLabel(platform+' client ID',{exact:true}).fill(platform==='youtube'?'synthetic-google-client':'12345');
       await page.getByLabel(platform+' client secret',{exact:true}).fill('synthetic-app-secret');
-      await page.getByLabel(platform+' callback URL',{exact:true}).fill('http://127.0.0.1:8000/oauth/return');
+      await page.getByLabel(platform+' callback URL',{exact:true}).fill(platform==='youtube'?'':new URL('/oauth/return',process.env.JAVO_SMOKE_URL).href);
       await page.getByRole('button',{name:'Save '+platform+' developer app',exact:true}).click();
       await page.waitForFunction(label=>document.querySelector('[aria-label="'+label+'"]')?.value==='',platform+' client secret');
       await page.getByRole('button',{name:'Add account record',exact:true}).click();
