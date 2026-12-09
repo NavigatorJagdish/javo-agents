@@ -21,6 +21,7 @@ def official(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     service = module.OfficialServices()
+    monkeypatch.setenv('JAVO_LIVE_SOCIAL_PLATFORMS', '["youtube", "facebook", "instagram"]')
     monkeypatch.setattr(httpx, "AsyncClient", service.client)
     return service
 
@@ -247,6 +248,40 @@ def schedule(client, account, platform):
     return identifier, client.get("/api/content/schedule/" + identifier + "/preview").json()[
         "fingerprint"
     ]
+
+
+@pytest.mark.parametrize("platform", ["facebook", "instagram", "youtube"])
+def test_live_platform_hold_blocks_new_approvals_and_existing_dispatch(owner_runtime, official, monkeypatch, platform):
+    from app.config import get_settings
+
+    factory, _ = owner_runtime
+    monkeypatch.delenv("JAVO_LIVE_SOCIAL_PLATFORMS", raising=False)
+    with factory() as client:
+        account = app_and_account(client, platform)
+        assert connect(client, account, platform).status_code == 200
+        client.post("/api/security/resume")
+        identifier, fp = schedule(client, account, platform)
+        prefix = "/api/content/schedule/" + identifier
+        live = {"mode": "live", "fingerprint": fp}
+        assert client.get(prefix + "/preview").json()["live_platform_enabled"] is False
+        review_calls = len(official.calls)
+        blocked = client.post(prefix + "/approve", json=live)
+        assert blocked.status_code == 409 and "disabled" in blocked.json()["detail"]
+        assert len(official.calls) == review_calls, "Gate must run before contacting the provider"
+
+        # An earlier approval must not run after a platform is disabled.
+        get_settings().live_social_platforms = [platform]
+        assert client.post(prefix + "/approve", json=live).status_code == 200
+        get_settings().live_social_platforms = []
+        dispatch_calls = len(official.calls)
+        assert client.post(prefix + "/timer", json=live).status_code == 409
+        blocked = client.post(prefix + "/publish", json=live)
+        assert blocked.status_code == 409 and "disabled" in blocked.json()["detail"]
+        assert len(official.calls) == dispatch_calls
+
+        mock = {"mode": "mock", "fingerprint": fp}
+        assert client.post(prefix + "/approve", json=mock).status_code == 200
+        assert client.post(prefix + "/publish", json=mock).json()["status"] == "simulated"
 
 
 @pytest.mark.parametrize("platform", ["facebook", "instagram", "youtube"])
