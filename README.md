@@ -15,15 +15,9 @@ Local-first, privacy-preserving multi-agent automation platform for creators, so
 - **Desktop Shell (`apps/windows/`)**: Electron wrapper for Windows with system tray controls and emergency stop.
 - **Mobile Companion (`apps/android/`)**: Android companion app with secure device pairing.
 
-## Quick Start (Backend)
+## Install the development preview
 
-```bash
-cd services/local-runtime
-pip install -r requirements.txt
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-Once running, open the interactive API docs at `http://localhost:8000/docs`.
+The [Windows source setup](https://navigatorjagdish.github.io/javo-agents/download/#windows-setup) builds the latest desktop preview from `rebuild/runtime-foundation`. The desktop app starts the runtime on the local computer. Use the [Android build and pairing guide](https://github.com/NavigatorJagdish/javo-agents/blob/rebuild/runtime-foundation/docs/ANDROID_WORKSPACE_TEST.md) for the USB test app.
 
 ## Key Features
 

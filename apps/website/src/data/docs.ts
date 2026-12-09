@@ -1,3 +1,5 @@
+import { DEVELOPMENT_INSTALL } from './site';
+
 export interface DocSection {
   id: string;
   title: string;
@@ -16,25 +18,19 @@ export const DOC_SECTIONS: DocSection[] = [
     id: 'installation',
     title: 'Installation (Windows & Android)',
     category: 'Getting Started',
-    summary:
-      'Install the Windows Local Runtime, React Dashboard, and optional Android Companion app with zero cloud lock-in.',
+    summary: 'Build the Windows development preview and connect the optional Android USB test app.',
     steps: [
-      'Verify Windows 10/11 (64-bit) with at least 8 GB RAM and 10 GB free storage.',
-      'Install Python 3.11+, Node.js 20+, and Ollama on Windows.',
-      'Clone the repository or download the signed/checksummed release archive from GitHub Releases.',
-      'Run scripts/setup-windows.ps1 and start the local runtime with scripts/start-windows.ps1.',
-      'Open http://localhost:5173 to complete the 12-step local Setup Wizard and optionally pair Android via QR code.',
+      `Install the required tools. ${DEVELOPMENT_INSTALL.windowsRequirements}.`,
+      'Run the PowerShell commands to build the Dashboard and desktop app and launch the local runtime.',
+      'In the Dashboard, open API setup for Gemini or OpenAI, or prepare Ollama if you have installed local models.',
+      'For phone testing, follow the Android build and pairing guide on the Download page.',
     ],
     codeSnippet: {
-      label: 'PowerShell — Local Setup',
-      code: `git clone https://github.com/javo-agents/javo-agents.git
-cd javo-agents
-.\\scripts\\setup-windows.ps1
-.\\scripts\\start-windows.ps1`,
+      label: 'PowerShell · Windows source setup',
+      code: DEVELOPMENT_INSTALL.windowsCommand,
     },
     notes: [
-      'Javo Agents is currently v0.1.0-alpha (Source Available / MIT).',
-      'Always verify SHA-256 checksums before running downloaded release binaries.',
+      'Public installers are pending. The browser workspace demo is available from the Download page.',
     ],
   },
   {
@@ -206,12 +202,12 @@ ollama list`,
     title: 'Troubleshooting Common Issues',
     category: 'Security & Operations',
     summary:
-      'Quick fixes for Ollama ports, 8GB RAM slowdowns, Windows Firewall LAN pairing, and OAuth redirect errors.',
+      'Quick fixes for Ollama, memory usage, Android USB pairing and OAuth redirect errors.',
     steps: [
       'Ollama unreachable: Run "ollama serve" and verify http://127.0.0.1:11434/api/tags returns JSON.',
       'High RAM usage: Switch Resource Optimizer to "8GB Conservative Mode" so only one model loads at a time.',
-      'Android pairing timeout: Ensure Windows and Android share the same Wi-Fi/LAN and allow port 8000 on Private networks only.',
-      'OAuth error: Confirm your redirect URI matches http://127.0.0.1:8000/api/accounts/oauth/callback.',
+      'Android pairing timeout. Connect the USB data cable, allow debugging, rerun the Windows connection helper and generate a fresh code in Settings → Android test access.',
+      'OAuth redirect error. Compare the exact callback shown in the Windows account setup with the URI registered in the provider console.',
     ],
     notes: [
       'Export sanitized diagnostics from Settings → Diagnostics before opening a GitHub Issue.',
