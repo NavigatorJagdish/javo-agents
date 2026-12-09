@@ -18,13 +18,7 @@ export const DEVELOPMENT_INSTALL = {
   windowsRequirements: 'Windows 10 or 11 x64, Git, Python 3.11, Node.js 24 and pnpm 12.18.0',
   windowsCommand: `git clone --branch rebuild/runtime-foundation --single-branch ${SITE_CONFIG.githubUrl}.git
 cd javo-agents
-py -3.11 -m venv services/local-runtime/.venv
-.\\services\\local-runtime\\.venv\\Scripts\\python.exe -m pip install -r services/local-runtime/requirements.txt "apscheduler<4"
-npm --prefix apps/dashboard ci --ignore-scripts --no-audit --no-fund
-npm --prefix apps/dashboard run build
-pnpm --dir apps/windows install --frozen-lockfile --ignore-scripts
-node apps/windows/node_modules/electron/install.js
-pnpm --dir apps/windows run build
+.\\scripts\\setup-windows.ps1
 .\\scripts\\start-windows.ps1`,
 };
 
