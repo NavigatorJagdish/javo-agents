@@ -59,8 +59,8 @@ Invoke-SetupStep 'Check local runtime dependencies' $venvPython @('-m', 'pip', '
 # Keep icon generation optional for developers who have already installed Pillow.
 $iconScript = Join-Path $repo 'packages/brand-assets/icons/generate_icons.py'
 if (Test-Path -LiteralPath $iconScript -PathType Leaf) {
-    & $venvPython -c "from importlib.util import find_spec; raise SystemExit(find_spec('PIL') is None)"
-    if ($LASTEXITCODE -eq 0) {
+    $pillowAvailable = & $venvPython -c "from importlib.util import find_spec; print(find_spec('PIL') is not None)"
+    if ($pillowAvailable -eq 'True') {
         & $venvPython $iconScript
         if ($LASTEXITCODE -ne 0) { Write-Warning 'Optional app icons could not be generated.' }
     }
