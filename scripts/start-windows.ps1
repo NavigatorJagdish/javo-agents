@@ -10,7 +10,7 @@ $PythonExe = if (Test-Path $VenvPython) { $VenvPython } else { "python" }
 if (-not $Headless) {
     $ElectronExe = Join-Path $ElectronDir "node_modules/.bin/electron.cmd"
     if (-not (Test-Path (Join-Path $ElectronDir "dist/main.js")) -or -not (Test-Path $ElectronExe)) {
-        throw "Build desktop and install dependencies first; or use -Headless with JAVO_OWNER_ACCESS_TOKEN configured."
+        throw 'Run .\scripts\setup-windows.ps1 to build Javo before starting the desktop app.'
     }
     Push-Location $ElectronDir
     try { & $ElectronExe .; exit $LASTEXITCODE } finally { Pop-Location }

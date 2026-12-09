@@ -1,10 +1,9 @@
 <#
 .SYNOPSIS
-  First-time Windows environment setup for Javo Agents.
+  Builds the Javo Agents desktop preview from source on Windows.
 .DESCRIPTION
-  Creates Python virtual environment for services/local-runtime, installs Python
-  dependencies, installs workspace JS dependencies if pnpm/npm is present, and
-  generates Windows .ico/.png brand icons when Pillow is available.
+  Installs the local runtime into its own Python environment, uses the checked-in
+  JavaScript lockfiles, and builds the Dashboard and Electron shell.
 #>
 [CmdletBinding()]
 param(
@@ -13,67 +12,79 @@ param(
     [string]$OllamaArchive
 )
 
-$ErrorActionPreference = "Stop"
-$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
-Write-Host "=== Javo Agents Windows Setup ===" -ForegroundColor Cyan
-Write-Host "Workspace: $RepoRoot"
+$ErrorActionPreference = 'Stop'
 
-# 1. Check Python 3.11+
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-    throw "Python 3.11+ is required on PATH. Download from https://www.python.org/downloads/"
-}
-python --version
+function Invoke-SetupStep {
+    param([string]$Step, [string]$Executable, [string[]]$Arguments)
 
-# 2. Create venv in services/local-runtime/.venv
-$RuntimeDir = Join-Path $RepoRoot "services\local-runtime"
-$VenvDir = Join-Path $RuntimeDir ".venv"
-$VenvPython = Join-Path $VenvDir "Scripts\python.exe"
-
-if (-not (Test-Path $VenvPython)) {
-    Write-Host "Creating Python virtual environment at $VenvDir..." -ForegroundColor Yellow
-    python -m venv $VenvDir
-}
-
-if (Test-Path (Join-Path $RuntimeDir "requirements.txt")) {
-    Write-Host "Installing Python backend dependencies..." -ForegroundColor Yellow
-    & $VenvPython -m pip install --upgrade pip
-    & $VenvPython -m pip install -r (Join-Path $RuntimeDir "requirements.txt")
-} elseif (Test-Path (Join-Path $RuntimeDir "pyproject.toml")) {
-    Write-Host "Installing local-runtime package in editable mode..." -ForegroundColor Yellow
-    & $VenvPython -m pip install --upgrade pip
-    & $VenvPython -m pip install -e $RuntimeDir
-}
-
-# 3. Generate Windows icons if Pillow is available
-$IconScript = Join-Path $RepoRoot "packages\brand-assets\icons\generate_icons.py"
-if (Test-Path $IconScript) {
-    Write-Host "Checking Pillow for icon generation..." -ForegroundColor Yellow
-    & $VenvPython $IconScript 2>$null
+    Write-Host $Step -ForegroundColor Cyan
+    & $Executable @Arguments
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "Optional: install Pillow (`pip install pillow`) to generate .ico/.png icons." -ForegroundColor DarkGray
+        throw "$Step failed with exit code $LASTEXITCODE."
     }
 }
 
-# 4. Check Node.js & pnpm
-if (Test-Path "C:\Program Files\nodejs") {
-    $env:PATH = "C:\Program Files\nodejs;" + $env:PATH
+$repo = Split-Path -Parent $PSScriptRoot
+$runtime = Join-Path $repo 'services/local-runtime'
+$dashboard = Join-Path $repo 'apps/dashboard'
+$desktop = Join-Path $repo 'apps/windows'
+$venv = Join-Path $runtime '.venv'
+$venvPython = Join-Path $venv 'Scripts/python.exe'
+$node = Get-Command node.exe -ErrorAction SilentlyContinue
+$npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
+$pnpm = Get-Command pnpm.cmd -ErrorAction SilentlyContinue
+if (-not ($node -and $npm -and $pnpm)) {
+    throw 'Install Node.js and pnpm, then reopen PowerShell. The source guide uses Node.js 24 and pnpm 12.18.0.'
 }
-if (Get-Command pnpm -ErrorAction SilentlyContinue) {
-    Write-Host "Installing Node workspace packages via pnpm..." -ForegroundColor Yellow
-    Push-Location $RepoRoot
-    pnpm install
-    Pop-Location
-} else {
-    Write-Host "pnpm not found. Install pnpm (`npm install -g pnpm`) to install JS/Electron packages." -ForegroundColor DarkYellow
+
+if (-not (Test-Path -LiteralPath $venvPython -PathType Leaf)) {
+    $pythonLauncher = Get-Command py.exe -ErrorAction SilentlyContinue
+    if ($pythonLauncher) {
+        Invoke-SetupStep 'Create the Python environment' $pythonLauncher.Source @('-3.11', '-m', 'venv', $venv)
+    } else {
+        $python = Get-Command python.exe -ErrorAction SilentlyContinue
+        if (-not $python) { throw 'Install Python 3.11, then reopen PowerShell.' }
+        Invoke-SetupStep 'Create the Python environment' $python.Source @('-m', 'venv', $venv)
+    }
 }
+
+Invoke-SetupStep 'Check the Python environment' $venvPython @(
+    '-c', "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 'Javo requires Python 3.11 or newer.')"
+)
+Invoke-SetupStep 'Install local runtime dependencies' $venvPython @(
+    '-m', 'pip', 'install', '-r', (Join-Path $runtime 'requirements.txt'), 'apscheduler<4'
+)
+Invoke-SetupStep 'Check local runtime dependencies' $venvPython @('-m', 'pip', 'check')
+
+# Keep icon generation optional for developers who have already installed Pillow.
+$iconScript = Join-Path $repo 'packages/brand-assets/icons/generate_icons.py'
+if (Test-Path -LiteralPath $iconScript -PathType Leaf) {
+    $pillowAvailable = & $venvPython -c "from importlib.util import find_spec; print(find_spec('PIL') is not None)"
+    if ($pillowAvailable -eq 'True') {
+        & $venvPython $iconScript
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Optional app icons could not be generated.' }
+    }
+}
+
+Invoke-SetupStep 'Install Dashboard dependencies' $npm.Source @(
+    '--prefix', $dashboard, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'
+)
+Invoke-SetupStep 'Build the Dashboard' $npm.Source @('--prefix', $dashboard, 'run', 'build')
+Invoke-SetupStep 'Install desktop dependencies' $pnpm.Source @(
+    '--dir', $desktop, 'install', '--frozen-lockfile', '--ignore-scripts'
+)
+Invoke-SetupStep 'Install the Electron binary' $node.Source @(
+    (Join-Path $desktop 'node_modules/electron/install.js')
+)
+if (-not (Test-Path -LiteralPath (Join-Path $desktop 'node_modules/electron/dist/electron.exe') -PathType Leaf)) {
+    throw 'The Electron binary is missing. Clear ELECTRON_SKIP_BINARY_DOWNLOAD for desktop setup and run this script again.'
+}
+Invoke-SetupStep 'Build the desktop app' $pnpm.Source @('--dir', $desktop, 'run', 'build')
 
 if ($InstallLocalModels) {
-    $LocalAIArgs = @((Join-Path $RepoRoot 'scripts\install-windows-local-ai.py'), '--model-root', $ModelRoot)
-    if ($OllamaArchive) { $LocalAIArgs += @('--archive', $OllamaArchive) }
-    & $VenvPython @LocalAIArgs
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Local model provisioning did not complete.'
-    }
+    $localAIArgs = @((Join-Path $PSScriptRoot 'install-windows-local-ai.py'), '--model-root', $ModelRoot)
+    if ($OllamaArchive) { $localAIArgs += @('--archive', $OllamaArchive) }
+    Invoke-SetupStep 'Provision local models' $venvPython $localAIArgs
 }
 
-Write-Host "Setup complete! Run .\scripts\start-windows.ps1 to launch Javo Agents." -ForegroundColor Green
+Write-Host 'Setup complete. Run .\scripts\start-windows.ps1 from the repository root.' -ForegroundColor Green
