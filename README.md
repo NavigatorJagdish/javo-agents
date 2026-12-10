@@ -19,6 +19,13 @@ Local-first, privacy-preserving multi-agent automation platform for creators, so
 
 The [Windows source setup](https://navigatorjagdish.github.io/javo-agents/download/#windows-setup) builds the latest desktop preview from `rebuild/runtime-foundation`. The desktop app starts the runtime on the local computer. Use the [Android build and pairing guide](https://github.com/NavigatorJagdish/javo-agents/blob/rebuild/runtime-foundation/docs/ANDROID_WORKSPACE_TEST.md) for the USB test app.
 
+## Cloud preview (Northflank)
+
+The root `Dockerfile` packages the runtime and dashboard as one password-protected
+service. See [Northflank deployment](docs/setup/NORTHFLANK_DEPLOY.md) for free-plan
+checks, required secrets, persistent storage, and the application's current
+execution limitations. Cloud hosting does not include a local AI model.
+
 ## Key Features
 
 - **29 Specialist Agents + Master Orchestrator**: Content creation, scheduling, growth analysis, compliance, security guarding, memory, and device sync.
