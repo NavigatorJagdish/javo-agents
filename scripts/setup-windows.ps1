@@ -32,7 +32,8 @@ $venv = Join-Path $runtime '.venv'
 $venvPython = Join-Path $venv 'Scripts/python.exe'
 $node = Get-Command node.exe -ErrorAction SilentlyContinue
 $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
-$pnpm = Get-Command pnpm.cmd -ErrorAction SilentlyContinue
+$pnpm = Get-Command pnpm -CommandType Application -ErrorAction SilentlyContinue |
+    Where-Object Extension -In '.exe', '.cmd' | Select-Object -First 1
 if (-not ($node -and $npm -and $pnpm)) {
     throw 'Install Node.js and pnpm, then reopen PowerShell. The source guide uses Node.js 24 and pnpm 12.18.0.'
 }
