@@ -73,7 +73,9 @@ provider or the signing environment's secret storage.
    Verify both executables against the approved publisher and checksums. Run
    the signed installer, launch Javo, verify startup and shutdown, and test
    the approved upgrade and rollback path with a disposable profile. Launch
-   the signed portable app separately.
+   the signed portable app separately. The hosted Windows job exercises
+   portable startup and shutdown through
+   `scripts/verify-windows-portable.cjs <portable-executable>` with Playwright.
    [Windows Sandbox setup](https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-install/)
 3. Create a GitHub draft for `v0.1.1` from the exact source commit used for the
    signed build. Attach the two tested executables and `SHA256SUMS.txt`. Check

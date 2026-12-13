@@ -75,6 +75,11 @@ jobs:
           "JAVO_PLAYWRIGHT_MODULE=$driverDir/node_modules/playwright-core" >> $env:GITHUB_ENV
       - name: Verify packaged startup, controls, restart and quit
         run: node scripts/verify-packaged-desktop.cjs
+      - name: Verify the Windows portable launcher
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath "apps/windows/package.json" -Raw | ConvertFrom-Json).version
+          node scripts/verify-windows-portable.cjs "apps/windows/release/JavoAgents-Portable-$version-x64.exe"
       - name: Verify NSIS installation, uninstall and reinstallation
         shell: pwsh
         run: |
