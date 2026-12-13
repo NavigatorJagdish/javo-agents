@@ -10,6 +10,11 @@ on:
       - "scripts/**"
       - ".github/workflows/ci-windows-runtime.yml"
   workflow_dispatch:
+    inputs:
+      retain_installer:
+        description: Make the unsigned test installer available to repository readers for one day
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,12 +26,13 @@ concurrency:
 jobs:
   bundled-runtime-and-desktop:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -43,34 +49,53 @@ jobs:
       - name: Confirm native package manager is executable
         shell: pwsh
         run: |
-          $actual = (pnpm --version | Out-String).Trim()
+          $pnpm = Get-Command pnpm -CommandType Application |
+            Where-Object Extension -In '.exe', '.cmd' | Select-Object -First 1
+          $actual = (& $pnpm.Source --version | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $actual -ne "12.18.0") { throw "The pinned pnpm executable is unavailable" }
-      - name: Install runtime build dependencies
-        run: python -m pip install -r services/local-runtime/requirements.txt "apscheduler<4" "pyinstaller>=6.11,<7" pillow
-      - name: Build standalone runtime and verify bundled imports
-        run: python scripts/build-desktop-runtime.py
+      - name: Build unsigned Windows packages from source
+        shell: powershell
+        run: |
+          ./scripts/package-release.ps1
+          (Resolve-Path "services/local-runtime/.venv/Scripts").Path |
+            Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Verify Windows user-protected provider and social credential persistence
         env:
           PYTHONPATH: services/local-runtime
         run: python -m pytest tests/unit/test_provider_store.py tests/unit/test_account_credentials.py -q
-      - name: Install dashboard dependencies and build
-        working-directory: apps/dashboard
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
-      - name: Install desktop dependencies and verify lifecycle contracts
+      - name: Verify desktop lifecycle and package contracts
         working-directory: apps/windows
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path "node_modules/typescript/bin/tsc")) { throw "Locked desktop dependencies were not installed" }
-          npm test
+        run: npm test
       - name: Install browser test driver
         shell: pwsh
         run: |
           $driverDir = Join-Path $env:RUNNER_TEMP "javo-test-driver"
           npm install --prefix $driverDir playwright-core --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "JAVO_PLAYWRIGHT_MODULE=$driverDir/node_modules/playwright-core" >> $env:GITHUB_ENV
+      - name: Verify packaged startup, controls, restart and quit
+        run: node scripts/verify-packaged-desktop.cjs
+      - name: Verify NSIS installation, uninstall and reinstallation
+        shell: pwsh
+        run: |
+          $setups = @(Get-ChildItem -LiteralPath "apps/windows/release" -File -Filter "JavoAgents-*-x64.exe" | Where-Object Name -NotLike "*Portable*")
+          if ($setups.Count -ne 1) { throw "Expected exactly one NSIS setup package." }
+          ./scripts/verify-windows-installer.ps1 -Installer $setups[0].FullName
+      - name: Check out the previous Windows development build source
+        uses: actions/checkout@v4
+        with:
+          ref: 2c42f9ffb0f2cfb586d0751f1a1f863fcbad97f3
+          path: .javo-rollback-source
+          persist-credentials: false
+      - name: Build the previous Windows installer
+        working-directory: .javo-rollback-source
+        shell: powershell
+        run: ./scripts/package-release.ps1
+      - name: Verify in-place Windows upgrade and rollback
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath "apps/windows/package.json" -Raw | ConvertFrom-Json).version
+          ./scripts/verify-windows-installer.ps1 -Installer "apps/windows/release/JavoAgents-$version-x64.exe" -PreviousInstaller ".javo-rollback-source/apps/windows/release/JavoAgents-0.1.0-x64.exe"
       - name: Verify content browser flow against the frozen backend
         shell: pwsh
         run: |
@@ -129,26 +154,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:JAVO_RUNTIME_EXE = (Resolve-Path "apps/windows/build/runtime/javo-runtime/javo-runtime.exe").Path
           python scripts/verify-local-speech.py --model-root $modelRoot --output-dir (Join-Path $env:RUNNER_TEMP "speech-evidence") --tones
-      - name: Download Electron and package unsigned development directory
-        working-directory: apps/windows
-        shell: pwsh
-        run: |
-          Remove-Item Env:ELECTRON_SKIP_BINARY_DOWNLOAD
-          python ../../packages/brand-assets/icons/generate_icons.py
-          node node_modules/electron/install.js
-          npm run verify:package
-          npx electron-builder --win --dir --publish never --config electron-builder.yml
-      - name: Verify packaged startup, controls, restart and quit
-        run: node scripts/verify-packaged-desktop.cjs
-      - name: Build unsigned NSIS and portable development packages
-        working-directory: apps/windows
-        run: npm run dist:win
-      - name: Verify NSIS installation, uninstall and reinstallation
-        shell: pwsh
-        run: |
-          $setups = @(Get-ChildItem -LiteralPath "apps/windows/release" -File -Filter "JavoAgents-*-x64.exe" | Where-Object Name -NotLike "*Portable*")
-          if ($setups.Count -ne 1) { throw "Expected exactly one NSIS setup package." }
-          ./scripts/verify-windows-installer.ps1 -Installer $setups[0].FullName
       - name: Report development package hashes
         shell: pwsh
         run: |
@@ -157,7 +162,10 @@ jobs:
               "{0} *{1}" -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path)
             }
       - name: Stage verified Windows development installer
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        if: |
+          (github.event_name == 'workflow_dispatch' && inputs.retain_installer) ||
+          (github.event.repository.private && github.event_name == 'pull_request' &&
+           github.event.pull_request.head.repo.full_name == github.repository)
         env:
           JAVO_TESTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: pwsh
@@ -177,7 +185,10 @@ jobs:
             "CI verified install, uninstall, and reinstall with an isolated test profile."
           ) | Set-Content -LiteralPath (Join-Path $release "BUILD-EVIDENCE.txt") -Encoding utf8NoBOM
       - name: Retain Windows development installer
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        if: |
+          (github.event_name == 'workflow_dispatch' && inputs.retain_installer) ||
+          (github.event.repository.private && github.event_name == 'pull_request' &&
+           github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@v4
         with:
           name: javo-windows-unsigned-test-${{ github.run_id }}-${{ github.run_attempt }}

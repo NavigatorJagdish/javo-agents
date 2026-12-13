@@ -1,9 +1,39 @@
-<# CI-only NSIS install/reinstall checks inside a newly allocated temporary root. #>
+<# NSIS install and version transition checks in an isolated hosted Windows runner. #>
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$Installer)
+param(
+    [Parameter(Mandatory=$true)][string]$Installer,
+    [string]$PreviousInstaller
+)
 $ErrorActionPreference = "Stop"
-$installerPath = (Resolve-Path -LiteralPath $Installer).Path
-if (-not $env:RUNNER_TEMP) { throw "This test requires an isolated CI runner temporary directory." }
+if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or -not $env:RUNNER_TEMP) {
+    throw "Run this installer test on a fresh GitHub-hosted Windows runner."
+}
+
+function Get-InstallerDetails {
+    param([string]$FilePath)
+    $resolved = (Resolve-Path -LiteralPath $FilePath).Path
+    if ((Split-Path -Leaf $resolved) -notmatch '^JavoAgents-(?<version>\d+\.\d+\.\d+)-x64\.exe$') {
+        throw "Expected a versioned x64 Javo NSIS installer."
+    }
+    @{ Path = $resolved; Version = [version]$Matches.version }
+}
+
+$candidate = Get-InstallerDetails $Installer
+if ($PreviousInstaller) {
+    $previous = Get-InstallerDetails $PreviousInstaller
+    if ($previous.Version -ge $candidate.Version) { throw "The upgrade requires an older previous installer." }
+    $passes = @(
+        @{ Name = 'BASELINE_INSTALL'; Package = $previous; Remove = $false }
+        @{ Name = 'UPGRADE'; Package = $candidate; Remove = $false }
+        @{ Name = 'ROLLBACK'; Package = $previous; Remove = $true }
+    )
+} else {
+    $passes = @(
+        @{ Name = 'CYCLE_1'; Package = $candidate; Remove = $true }
+        @{ Name = 'CYCLE_2'; Package = $candidate; Remove = $true }
+    )
+}
+
 $tempRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd([IO.Path]::DirectorySeparatorChar)
 $qaRoot = Join-Path $tempRoot ("javo-installer-" + [guid]::NewGuid().ToString("N"))
 $installTarget = Join-Path $qaRoot "app"
@@ -22,43 +52,61 @@ function Assert-IsolatedInstallTarget {
 }
 
 $marker = Join-Path $stateTarget "owner-marker.txt"
-Set-Content -LiteralPath $marker -Value "QA data must survive uninstall and reinstall" -NoNewline
-$markerHash = (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash
-$control = Join-Path $stateTarget "runtime/runtime-control.json"
-$previousProfile = $env:JAVO_SMOKE_PROFILE
-$previousPreserve = $env:JAVO_SMOKE_PRESERVE_PROVIDER
-$previousExpect = $env:JAVO_SMOKE_EXPECT_PROVIDER
-$providerData = Join-Path $stateTarget "runtime/provider-config.enc"
-$providerKey = Join-Path $stateTarget "runtime/provider-config.key.dpapi"
+Set-Content -LiteralPath $marker -Value "QA data must survive installer transitions" -NoNewline
+$protectedFiles = @(
+    $marker
+    (Join-Path $stateTarget "runtime/runtime-control.json")
+    (Join-Path $stateTarget "runtime/provider-config.enc")
+    (Join-Path $stateTarget "runtime/provider-config.key.dpapi")
+)
+
+function Assert-ProfilePreserved {
+    param([hashtable]$ExpectedHashes)
+    foreach ($file in $ExpectedHashes.Keys) {
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -cne $ExpectedHashes[$file]) {
+            throw "Installer test changed preserved profile file: $(Split-Path -Leaf $file)"
+        }
+    }
+}
+
+$previousEnvironment = @{
+    JAVO_SMOKE_PROFILE = $env:JAVO_SMOKE_PROFILE
+    JAVO_SMOKE_PRESERVE_PROVIDER = $env:JAVO_SMOKE_PRESERVE_PROVIDER
+    JAVO_SMOKE_EXPECT_PROVIDER = $env:JAVO_SMOKE_EXPECT_PROVIDER
+    JAVO_SMOKE_EXPECT_VERSION = $env:JAVO_SMOKE_EXPECT_VERSION
+}
+$savedHashes = @{$marker = (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash}
+$expectProfile = $false
 try {
     $env:JAVO_SMOKE_PROFILE = $stateTarget
-    foreach ($cycle in @(1, 2)) {
-        Write-Output "NSIS_QA_CYCLE_$cycle"
-        $env:JAVO_SMOKE_PRESERVE_PROVIDER = if ($cycle -eq 1) { "1" } else { "0" }
-        $env:JAVO_SMOKE_EXPECT_PROVIDER = if ($cycle -eq 2) { "1" } else { "0" }
+    $env:JAVO_SMOKE_PRESERVE_PROVIDER = "1"
+    foreach ($pass in $passes) {
+        $version = $pass.Package.Version.ToString()
+        Write-Output "NSIS_QA_$($pass.Name) $version"
+        $env:JAVO_SMOKE_EXPECT_PROVIDER = if ($expectProfile) { "1" } else { "0" }
+        $env:JAVO_SMOKE_EXPECT_VERSION = $version
         Assert-IsolatedInstallTarget
         # NSIS requires /D last and consumes the remaining directory argument.
-        $setup = Start-Process -FilePath $installerPath -ArgumentList @("/S", "/D=$installTarget") -WindowStyle Hidden -PassThru -Wait
+        $setup = Start-Process -FilePath $pass.Package.Path -ArgumentList @("/S", "/D=$installTarget") -WindowStyle Hidden -PassThru -Wait
         if ($setup.ExitCode -ne 0) {
             # Diagnostic evidence only; never relax Windows protection or retry away a crash.
             Get-WinEvent -FilterHashtable @{LogName="Application"; Id=1000; StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue |
                 Where-Object Message -Like "*JavoAgents*" | Select-Object -First 3 TimeCreated, Message | Format-List | Out-Host
-            throw "NSIS installation failed in cycle ${cycle}: $($setup.ExitCode)"
+            throw "NSIS $($pass.Name) failed: $($setup.ExitCode)"
         }
         $appExe = Join-Path $installTarget "Javo Agents.exe"
         if (-not (Test-Path -LiteralPath $appExe)) { throw "Installed application is missing." }
-        if ($cycle -eq 2 -and (Get-FileHash -LiteralPath $control -Algorithm SHA256).Hash -cne $savedControlHash) {
-            throw "Reinstallation changed the preserved runtime control state."
-        }
-        if ($cycle -eq 2 -and ((Get-FileHash -LiteralPath $providerData -Algorithm SHA256).Hash -cne $savedProviderHash -or
-            (Get-FileHash -LiteralPath $providerKey -Algorithm SHA256).Hash -cne $savedKeyHash)) {
-            throw "Reinstallation changed encrypted provider data or its wrapped key."
-        }
+        Assert-ProfilePreserved $savedHashes
         node (Join-Path $PSScriptRoot "verify-packaged-desktop.cjs") $appExe
         if ($LASTEXITCODE -ne 0) { throw "Installed application lifecycle test failed." }
-        $savedControlHash = (Get-FileHash -LiteralPath $control -Algorithm SHA256).Hash
-        $savedProviderHash = (Get-FileHash -LiteralPath $providerData -Algorithm SHA256).Hash
-        $savedKeyHash = (Get-FileHash -LiteralPath $providerKey -Algorithm SHA256).Hash
+        Assert-ProfilePreserved $savedHashes
+        if (-not $expectProfile) {
+            foreach ($file in $protectedFiles) {
+                $savedHashes[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+            }
+            $expectProfile = $true
+        }
+        if (-not $pass.Remove) { continue }
         $uninstallers = @(Get-ChildItem -LiteralPath $installTarget -File -Filter "Uninstall*.exe")
         if ($uninstallers.Count -ne 1) { throw "Expected one application uninstaller." }
         Assert-IsolatedInstallTarget
@@ -70,17 +118,16 @@ try {
             Start-Sleep -Milliseconds 200
         }
         if (Test-Path -LiteralPath $appExe) { throw "Uninstaller did not remove the application." }
-        if ((Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash -cne $markerHash -or
-            (Get-FileHash -LiteralPath $control -Algorithm SHA256).Hash -cne $savedControlHash -or
-            (Get-FileHash -LiteralPath $providerData -Algorithm SHA256).Hash -cne $savedProviderHash -or
-            (Get-FileHash -LiteralPath $providerKey -Algorithm SHA256).Hash -cne $savedKeyHash) {
-            throw "Uninstall changed the preserved QA profile."
-        }
+        Assert-ProfilePreserved $savedHashes
     }
-    Write-Output "NSIS_INSTALL_REINSTALL_QA_PROFILE_PRESERVED_OK"
+    if ($PreviousInstaller) {
+        Write-Output "NSIS_UPGRADE_ROLLBACK_QA_PROFILE_PRESERVED_OK"
+    } else {
+        Write-Output "NSIS_INSTALL_REINSTALL_QA_PROFILE_PRESERVED_OK"
+    }
 } finally {
-    $env:JAVO_SMOKE_PROFILE = $previousProfile
-    $env:JAVO_SMOKE_PRESERVE_PROVIDER = $previousPreserve
-    $env:JAVO_SMOKE_EXPECT_PROVIDER = $previousExpect
+    foreach ($name in $previousEnvironment.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $previousEnvironment[$name], 'Process')
+    }
 }
 # Preserve this fresh test root for runner-level cleanup; never remove unrelated data.

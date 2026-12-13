@@ -2,26 +2,43 @@
 
 ## 1. Windows Desktop Installer (`apps/windows/`)
 
-### Build & Package Steps
-```powershell
-# 1. Generate .ico and .png assets (requires Pillow)
-python packages/brand-assets/icons/generate_icons.py
+### Build Windows packages
 
-# 2. Build packages, dashboard, and Electron app + NSIS/Portable EXEs
+In Windows x64 PowerShell with Python 3.11, Node.js 24 and pnpm 12.18.0,
+run the following command from the repository root.
+
+```powershell
 .\scripts\package-release.ps1
 ```
-Output artifacts appear in `apps/windows/release/`:
-- `JavoAgents-0.1.0-x64.exe` (NSIS Installer)
-- `JavoAgents-Portable-0.1.0-x64.exe` (Portable Executable)
 
-### Windows Code Signing (Recommended Before Public Distribution)
-Without an Authenticode certificate, Windows SmartScreen shows an "Unknown Publisher" prompt.
-To sign in CI or locally:
-1. Obtain an OV or EV Code Signing Certificate (e.g., DigiCert, Sectigo, or Azure Trusted Signing).
-2. Set environment variables before running `electron-builder`:
-   - `CSC_LINK`: Path or base64 of `.pfx` certificate (or Azure Trusted Signing profile)
-   - `CSC_KEY_PASSWORD`: Certificate password
-3. Verify signature with `signtool verify /pa /v apps/windows/release/JavoAgents-0.1.0-x64.exe`.
+The script builds the Dashboard, desktop shell, icons and self-contained backend.
+See the [Windows packaging guide](../WINDOWS_PACKAGING.md) for verification.
+
+Output artifacts appear in `apps/windows/release/`:
+- `JavoAgents-<version>-x64.exe` (NSIS installer)
+- `JavoAgents-Portable-<version>-x64.exe` (portable executable)
+
+### Verify signing before public distribution
+
+Configure the authorized Windows signing identity in the build environment. For
+a file-backed identity, electron-builder reads `WIN_CSC_LINK` and
+`WIN_CSC_KEY_PASSWORD` from the environment. Keep the private key and password
+in the signing environment's secret storage. For a certificate store or a
+cloud signing profile, follow the configuration for the pinned builder major.
+[electron-builder v26 Windows signing guide](https://www.electron.build/v26/docs/features/code-signing/code-signing-win/)
+
+After configuring the authorized signing identity, pass the exact subject from
+its public signing certificate to the release build.
+
+```powershell
+.\scripts\package-release.ps1 -PublisherSubject $publisherSubject
+```
+
+This requires signing and verifies the Authenticode signature, publisher and
+timestamp of the installer, portable executable, desktop app and bundled
+runtime. Repeat verification on a fresh Windows machine using its normal trust
+store. Generate release checksums from the signed copies. Publish those same
+copies after installer acceptance.
 
 ---
 
