@@ -7,7 +7,10 @@ param(
 
     [Parameter(Mandatory=$true)]
     [ValidateNotNullOrEmpty()]
-    [string]$PublisherSubject
+    [string]$PublisherSubject,
+
+    [ValidatePattern('^[0-9a-fA-F]{40}$')]
+    [string]$CertificateThumbprint
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,6 +24,9 @@ foreach ($file in $Files) {
     }
     if ($signature.SignerCertificate.Subject -cne $PublisherSubject) {
         throw "$name was signed by an unexpected publisher."
+    }
+    if ($CertificateThumbprint -and $signature.SignerCertificate.Thumbprint -ine $CertificateThumbprint) {
+        throw "$name was signed by an unexpected certificate."
     }
     if (-not $signature.TimeStamperCertificate) {
         throw "$name has no signature timestamp."
