@@ -26,7 +26,7 @@ concurrency:
 jobs:
   bundled-runtime-and-desktop:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
@@ -81,6 +81,21 @@ jobs:
           $setups = @(Get-ChildItem -LiteralPath "apps/windows/release" -File -Filter "JavoAgents-*-x64.exe" | Where-Object Name -NotLike "*Portable*")
           if ($setups.Count -ne 1) { throw "Expected exactly one NSIS setup package." }
           ./scripts/verify-windows-installer.ps1 -Installer $setups[0].FullName
+      - name: Check out the previous Windows development build source
+        uses: actions/checkout@v4
+        with:
+          ref: 2c42f9ffb0f2cfb586d0751f1a1f863fcbad97f3
+          path: .javo-rollback-source
+          persist-credentials: false
+      - name: Build the previous Windows installer
+        working-directory: .javo-rollback-source
+        shell: powershell
+        run: ./scripts/package-release.ps1
+      - name: Verify in-place Windows upgrade and rollback
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath "apps/windows/package.json" -Raw | ConvertFrom-Json).version
+          ./scripts/verify-windows-installer.ps1 -Installer "apps/windows/release/JavoAgents-$version-x64.exe" -PreviousInstaller ".javo-rollback-source/apps/windows/release/JavoAgents-0.1.0-x64.exe"
       - name: Verify content browser flow against the frozen backend
         shell: pwsh
         run: |

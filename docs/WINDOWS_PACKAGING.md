@@ -40,7 +40,10 @@ Use isolated test data. Installer existence alone does not pass these checks.
 
 CI runs `package-release.ps1` on a fresh hosted Windows runner. It exercises
 the resulting installer in a disposable profile and checks that uninstall and
-reinstall preserve the test profile and its encrypted credentials.
+reinstall preserve a saved goal, encrypted credentials and the emergency stop.
+The same runner builds the pinned Windows 0.1.0 development source, updates
+that installation to the candidate version and rolls back in place. The test
+starts the installed app at each version and verifies the same profile data.
 On a public repository, retaining the unsigned installer requires selecting
 **retain_installer** when manually running the workflow. Repository readers
 can download the retained artifact for one day.
@@ -48,5 +51,5 @@ can download the retained artifact for one day.
 Windows [run 48354475387](https://github.com/NavigatorJagdish/javo-agents/actions/runs/48354475387)
 verified the previous packaging flow, including startup with Python absent
 from the app's PATH and profile preservation across NSIS reinstall. A production
-release still requires signature verification, clean-PC acceptance, and an
-upgrade and rollback test.
+release still requires signature verification and acceptance on a Windows
+customer machine.

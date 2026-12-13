@@ -15,8 +15,8 @@ The script builds the Dashboard, desktop shell, icons and self-contained backend
 See the [Windows packaging guide](../WINDOWS_PACKAGING.md) for verification.
 
 Output artifacts appear in `apps/windows/release/`:
-- `JavoAgents-0.1.0-x64.exe` (NSIS Installer)
-- `JavoAgents-Portable-0.1.0-x64.exe` (Portable Executable)
+- `JavoAgents-<version>-x64.exe` (NSIS installer)
+- `JavoAgents-Portable-<version>-x64.exe` (portable executable)
 
 ### Verify signing before public distribution
 
@@ -27,9 +27,18 @@ in the signing environment's secret storage. For a certificate store or a
 cloud signing profile, follow the configuration for the pinned builder major.
 [electron-builder v26 Windows signing guide](https://www.electron.build/v26/docs/features/code-signing/code-signing-win/)
 
-Verify the signature and expected publisher on each release executable with
-`signtool verify /pa /v <path-to-executable>`. Generate release checksums after
-signing.
+After configuring the authorized signing identity, pass the exact subject from
+its public signing certificate to the release build.
+
+```powershell
+.\scripts\package-release.ps1 -PublisherSubject $publisherSubject
+```
+
+This requires signing and verifies the Authenticode signature, publisher and
+timestamp of the installer, portable executable, desktop app and bundled
+runtime. Repeat verification on a fresh Windows machine using its normal trust
+store. Generate release checksums from the signed copies. Publish those same
+copies after installer acceptance.
 
 ---
 

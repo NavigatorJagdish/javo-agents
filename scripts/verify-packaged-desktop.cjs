@@ -5,6 +5,26 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+async function verifySavedGoal(page, create) {
+  const title = 'Installer lifecycle test goal';
+  await page.evaluate(() => { location.hash = '/goals'; });
+  await page.getByRole('heading', { name: 'Goals', exact: true }).waitFor();
+  if (create) {
+    await page.getByRole('button', { name: 'New Goal', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create goal', exact: true });
+    for (const [label, value] of [
+      ['Goal title', title], ['Metric name', 'Publish count'], ['Metric unit', 'posts'],
+      ['Baseline', '0'], ['Target', '2'], ['Baseline source', 'Installer QA'],
+    ]) {
+      await dialog.getByLabel(label, { exact: true }).fill(value);
+    }
+    await dialog.getByRole('button', { name: 'Save goal', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+  }
+  await page.getByLabel('Saved goals', { exact: true })
+    .getByRole('button', { name: title }).waitFor();
+}
+
 (async () => {
   const exe = path.resolve(process.argv[2] || 'apps/windows/release/win-unpacked/Javo Agents.exe');
   assert(fs.existsSync(exe), 'Packaged desktop executable is missing');
@@ -24,6 +44,9 @@ const path = require('node:path');
     assert(/^javo-installer-[a-f0-9]{32}$/i.test(path.basename(path.dirname(profile))));
     assert.equal(path.relative(path.resolve(process.env.RUNNER_TEMP), path.dirname(path.dirname(profile))), '');
   }
+  const expectedVersion = process.env.JAVO_SMOKE_EXPECT_VERSION;
+  const expectProvider = suppliedProfile && process.env.JAVO_SMOKE_EXPECT_PROVIDER === '1';
+  const preserveProvider = suppliedProfile && process.env.JAVO_SMOKE_PRESERVE_PROVIDER === '1';
   fs.mkdirSync(profile, { recursive: true });
   assert.equal(fs.lstatSync(profile).isSymbolicLink(), false, 'QA profiles must not link to owner data');
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('JAVO_')));
@@ -35,30 +58,32 @@ const path = require('node:path');
   try {
     for (const restart of [false, true]) {
       app = await _electron.launch({ executablePath: exe, env, timeout: 60000 });
+      if (expectedVersion) {
+        assert.equal(await app.evaluate(({ app }) => app.getVersion()), expectedVersion);
+      }
       const page = await app.firstWindow({ timeout: 60000 });
       await page.getByRole('heading', { name: 'Local runtime', exact: true }).waitFor({ timeout: 30000 });
       const state = await page.evaluate(() => window.javoDesktop.getRuntimeStatus());
       assert.equal(state.running, true, state.lastError || 'Backend is not ready');
+      if (suppliedProfile) {
+        await verifySavedGoal(page, !restart && !expectProvider);
+      }
       await page.evaluate(() => { location.hash = '/settings'; });
       await page.getByText('Storage protection: windows-user', { exact: true }).waitFor();
       // A fresh Settings mount defaults to automatic model selection.
       await page.getByRole('checkbox', { name: 'Choose gemini model automatically', exact: true }).uncheck();
       await page.getByLabel('gemini model', { exact: true }).waitFor();
-      if (restart) {
+      if (restart || expectProvider) {
         assert.equal(state.paused, true);
-        assert.equal(state.emergencyStopped, true, 'Restart lost emergency-stop state');
+        assert.equal(state.emergencyStopped, true, 'The saved emergency-stop state was lost');
         assert.equal(await page.getByLabel('gemini model', { exact: true }).inputValue(), 'packaged-owner-model');
         assert.equal(await page.getByLabel('gemini replacement API key', { exact: true }).inputValue(), '');
-        if (!(suppliedProfile && process.env.JAVO_SMOKE_PRESERVE_PROVIDER === '1')) {
+        if (expectProvider && !restart) console.log('PRESERVED_GOAL_AND_PROVIDER_DECRYPTION_OK');
+        if (restart && !preserveProvider) {
           await page.getByRole('button', { name: 'Remove gemini credentials', exact: true }).click();
           await page.getByRole('status').filter({ hasText: 'Saved credentials removed' }).waitFor();
         }
       } else {
-        if (suppliedProfile && process.env.JAVO_SMOKE_EXPECT_PROVIDER === '1') {
-          assert.equal(await page.getByLabel('gemini model', { exact: true }).inputValue(), 'packaged-owner-model');
-          await page.getByRole('button', { name: 'Remove gemini credentials', exact: true }).waitFor();
-          console.log('REINSTALLED_PROVIDER_DECRYPTION_OK');
-        }
         await page.getByLabel('gemini model', { exact: true }).fill('packaged-owner-model');
         const fakeKey = 'synthetic-packaged-value-not-a-live-key';
         await page.getByLabel('gemini replacement API key', { exact: true }).fill(fakeKey);

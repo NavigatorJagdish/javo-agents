@@ -3,7 +3,10 @@
   Builds the Windows x64 installer and portable executable from source.
 #>
 [CmdletBinding()]
-param()
+param(
+    [ValidateNotNullOrEmpty()]
+    [string]$PublisherSubject
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -35,8 +38,22 @@ Invoke-PackagingStep 'Generate Windows icons' $python @(
 Invoke-PackagingStep 'Build and verify the bundled Windows runtime' $python @(
     (Join-Path $PSScriptRoot 'build-desktop-runtime.py')
 )
-Invoke-PackagingStep 'Package the Windows installer and portable executable' $pnpm.Source @(
-    '--dir', $desktop, 'run', 'dist:win'
-)
+$packageArguments = @('--dir', $desktop, 'run', 'dist:win')
+if ($PublisherSubject) {
+    $packageArguments += '--config.forceCodeSigning=true'
+}
+Invoke-PackagingStep 'Package the Windows installer and portable executable' $pnpm.Source $packageArguments
+
+if ($PublisherSubject) {
+    $version = (Get-Content -LiteralPath (Join-Path $desktop 'package.json') -Raw | ConvertFrom-Json).version
+    $release = Join-Path $desktop 'release'
+    $files = @(
+        (Join-Path $release "JavoAgents-$version-x64.exe")
+        (Join-Path $release "JavoAgents-Portable-$version-x64.exe")
+        (Join-Path $release 'win-unpacked/Javo Agents.exe')
+        (Join-Path $release 'win-unpacked/resources/runtime/javo-runtime.exe')
+    )
+    & (Join-Path $PSScriptRoot 'verify-windows-signatures.ps1') -Files $files -PublisherSubject $PublisherSubject
+}
 
 Write-Host 'Windows packages are in apps/windows/release/.' -ForegroundColor Green
