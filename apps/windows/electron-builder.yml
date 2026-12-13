@@ -33,6 +33,9 @@ win:
       arch:
         - x64
   icon: ../../packages/brand-assets/icons/dist/javo-app.ico
+  signtoolOptions:
+    signingHashAlgorithms:
+      - sha256
   artifactName: "JavoAgents-${version}-${arch}.${ext}"
 nsis:
   oneClick: false

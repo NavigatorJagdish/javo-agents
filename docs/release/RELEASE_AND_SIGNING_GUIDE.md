@@ -18,27 +18,68 @@ Output artifacts appear in `apps/windows/release/`:
 - `JavoAgents-<version>-x64.exe` (NSIS installer)
 - `JavoAgents-Portable-<version>-x64.exe` (portable executable)
 
-### Verify signing before public distribution
+### Set up a trusted signing certificate
 
-Configure the authorized Windows signing identity in the build environment. For
-a file-backed identity, electron-builder reads `WIN_CSC_LINK` and
-`WIN_CSC_KEY_PASSWORD` from the environment. Keep the private key and password
-in the signing environment's secret storage. For a certificate store or a
-cloud signing profile, follow the configuration for the pinned builder major.
-[electron-builder v26 Windows signing guide](https://www.electron.build/v26/docs/features/code-signing/code-signing-win/)
+For a release under your personal legal name, request an Individual Validation
+(IV) Windows code-signing certificate from a publicly trusted CA. For a release
+under a registered organization's legal name, request Organization Validation
+(OV). Confirm the publisher name, country eligibility, token availability and
+total cost with the CA before ordering. The approved name appears as the
+publisher in Windows.
+[Example IV offering](https://www.ssl.com/products/software-integrity/code-signing/iv/)
 
-After configuring the authorized signing identity, pass the exact subject from
-its public signing certificate to the release build.
+For an India-based publisher, check the CA route first. Microsoft's Artifact
+Signing Public Trust eligibility currently excludes India for both individual
+and organization enrollment.
+[Microsoft eligibility](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart)
+
+Complete identity validation with the CA, then activate the approved hardware
+token and install its vendor-provided Windows middleware. Connect the token
+while signed in as the Windows user who will build the release. Enter its PIN
+in the token's prompt when signing.
+[Example Windows token setup](https://www.ssl.com/how-to/getting-started-with-your-code-signing-certificate-installation-configuration-and-your-first-signing-operation/)
+
+### Build with a certificate from the Windows store
+
+List the available signing certificates in PowerShell:
 
 ```powershell
-.\scripts\package-release.ps1 -PublisherSubject $publisherSubject
+Get-ChildItem -Path Cert:\CurrentUser\My -CodeSigningCert |
+    Select-Object Subject, Thumbprint, NotAfter, HasPrivateKey
 ```
 
-This requires signing and verifies the Authenticode signature, publisher and
-timestamp of the installer, portable executable, desktop app and bundled
-runtime. Repeat verification on a fresh Windows machine using its normal trust
-store. Generate release checksums from the signed copies. Publish those same
-copies after installer acceptance.
+Confirm the approved publisher's subject and select its thumbprint. The
+certificate should be current and show `HasPrivateKey` as `True`. Run:
+
+```powershell
+.\scripts\package-release.ps1 -CertificateThumbprint $approvedThumbprint
+```
+
+The build selects that certificate from the current user's store and uses
+SHA-256 signing. The private key stays with its signing provider.
+
+For another authorized signing configuration, set up the provider for
+electron-builder v26 and pass the exact certificate subject with
+`-PublisherSubject $publisherSubject`. Keep signing credentials in the
+provider or the signing environment's secret storage.
+[electron-builder v26 Windows signing guide](https://www.electron.build/v26/docs/features/code-signing/code-signing-win/)
+
+### Test and publish the signed files
+
+1. The release build verifies the signatures and timestamps of the installer,
+   portable app, desktop app and runtime, then writes `SHA256SUMS.txt` for the two
+   distributable executables.
+2. Use a fresh Windows VM or Windows Sandbox with its normal trust store.
+   Verify both executables against the approved publisher and checksums. Run
+   the signed installer, launch Javo, verify startup and shutdown, and test
+   the approved upgrade and rollback path with a disposable profile. Launch
+   the signed portable app separately.
+   [Windows Sandbox setup](https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-install/)
+3. Create a GitHub draft for `v0.1.1` from the exact source commit used for the
+   signed build. Attach the two tested executables and `SHA256SUMS.txt`. Check
+   the uploaded asset digests against the tested files before publishing the
+   draft.
+   [GitHub release steps](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
 ---
 
