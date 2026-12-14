@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.connectors.base import PostPayload
 from app.connectors.mock import MockConnector
 from app.core.resource_manager import get_resource_manager
@@ -23,6 +24,11 @@ from app.core.local_identity import OWNER_IDS
 from app.models.account import SocialAccount
 from app.models.content import ContentAsset, ContentSchedule, ScheduleStatus
 from app.models.publication import PublicationApproval, PublicationAttempt
+
+
+def require_live_platform(snapshot: dict) -> None:
+    if snapshot["platform"] not in get_settings().live_social_platforms:
+        raise HTTPException(409, "Live publishing is disabled for this platform. Use simulation until the release checks are complete.")
 
 
 def fingerprint_payload(payload: dict) -> str:
@@ -87,6 +93,7 @@ async def approve_schedule(
         raise HTTPException(422, "Unknown dispatch mode")
     schedule, snapshot = await load_snapshot(session, schedule_id)
     if mode == "live":
+        require_live_platform(snapshot)
         from app.services.social_connections import verified_token
         from app.services.social_publishing import preflight
 
@@ -165,6 +172,7 @@ async def dispatch_schedule(
         raise HTTPException(409, "Content or destination changed; review and approve again")
     token = None
     if approval.mode == "live":
+        require_live_platform(snapshot)
         from app.services.social_connections import verified_token
         from app.services.social_publishing import preflight
 
@@ -221,6 +229,7 @@ async def dispatch_schedule(
             from app.services.social_connections import connection_state
 
             async def guard():
+                require_live_platform(snapshot)
                 await session.refresh(account)
                 if (
                     manager._paused

@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     usage_ledger_path: Optional[str] = None  # Defaults beside the encrypted provider configuration.
     max_tokens_per_request: int = 4096
 
+    # Official platform writes are off until the operator clears the release checklist.
+    live_social_platforms: list[Literal["youtube", "facebook", "instagram"]] = Field(default_factory=list)
+
     # Scheduler
     scheduler_db_url: str = Field(default="sqlite:///./scheduler_jobs.db")
     scheduler_check_interval: int = 30  # seconds

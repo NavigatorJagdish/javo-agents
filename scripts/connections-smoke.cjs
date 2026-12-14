@@ -297,7 +297,7 @@ const fs=require('node:fs');
     for(const platform of ['facebook','instagram','youtube']){
       await page.getByLabel(platform+' client ID',{exact:true}).fill(platform==='youtube'?'synthetic-google-client':'12345');
       await page.getByLabel(platform+' client secret',{exact:true}).fill('synthetic-app-secret');
-      await page.getByLabel(platform+' callback URL',{exact:true}).fill('http://127.0.0.1:8000/oauth/return');
+      await page.getByLabel(platform+' callback URL',{exact:true}).fill(platform==='youtube'?'':new URL('/oauth/return',process.env.JAVO_SMOKE_URL).href);
       await page.getByRole('button',{name:'Save '+platform+' developer app',exact:true}).click();
       await page.waitForFunction(label=>document.querySelector('[aria-label="'+label+'"]')?.value==='',platform+' client secret');
       await page.getByRole('button',{name:'Add account record',exact:true}).click();
@@ -310,6 +310,20 @@ const fs=require('node:fs');
       const card=page.locator('article,section,div').filter({has:page.getByText('synthetic-'+platform,{exact:true})}).filter({has:page.getByRole('button',{name:connectLabel,exact:true})}).last();
       await card.getByRole('button',{name:connectLabel,exact:true}).click();
       await page.getByLabel('Remote platform account ID').fill({facebook:'12345',instagram:'@SYNTHETIC_IG',youtube:'UCabcdefghijklmnopqrstuv'}[platform]);
+      await page.getByText('Stop if the provider shows a warning or the wrong app name',{exact:true}).waitFor();
+      assert.equal(await page.getByRole('button',{name:'Prepare official sign-in',exact:true}).isDisabled(),true);
+      await page.getByRole('checkbox',{name:'I recognize the developer app and will stop if its consent screen warns me.'}).check();
+      if(platform==='youtube'){
+        await page.getByRole('button',{name:'Prepare official sign-in',exact:true}).click();
+        const link=page.getByRole('link',{name:'Continue with Google',exact:true});
+        await link.waitFor(); // Inspect the link; never open real Google authorization in CI.
+        assert.equal(new URL(await link.getAttribute('href')).hostname,'accounts.google.com');
+        await page.getByLabel('Remote platform account ID').fill('UCabcdefghijklmnopqrstux');
+        assert.equal(await link.count(),0);
+        assert.equal(await page.getByRole('button',{name:'Prepare official sign-in',exact:true}).isDisabled(),true);
+        await page.getByLabel('Remote platform account ID').fill('UCabcdefghijklmnopqrstuv');
+        await page.getByRole('checkbox',{name:'I recognize the developer app and will stop if its consent screen warns me.'}).check();
+      }
       await page.getByText('Use an existing official access token',{exact:true}).click();
       await page.getByLabel('Social platform access token').fill(platform==='youtube'?'synthetic-google-token':'synthetic-user-token');
       await page.getByRole('button',{name:'Verify and connect API token',exact:true}).click();

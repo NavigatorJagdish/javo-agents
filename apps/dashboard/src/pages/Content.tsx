@@ -4,7 +4,7 @@ import { apiRequest, ApiError } from '../api/client';
 type Asset = { id: string; title: string; asset_type: string; user_id: string };
 type Account = { id: string; username: string; platform: string; user_id: string };
 type Schedule = { id: string; asset_id: string; account_id: string; status: string; caption: string | null; scheduled_at: string };
-type Preview = { schedule_id: string; fingerprint: string; snapshot: Record<string, unknown> };
+type Preview = { live_platform_enabled: boolean; schedule_id: string; fingerprint: string; snapshot: Record<string, unknown> };
 type Receipt = { status: string; message: string; platform_post_id: string | null };
 type Timer = { schedule_id: string; mode: 'mock' | 'live'; state: string; due_at: string; reason: string | null };
 type Slot = { scheduled_at: string; basis: string; connection_verified: boolean; live_media_compatible: boolean };
@@ -130,7 +130,8 @@ export function Content() {
       </article>)}
       {preview && <article className="rounded border border-cyan-600 p-4 space-y-3">
         <h3 className="text-lg font-semibold">Exact review snapshot</h3>
-        <label className="block">Dispatch mode<select aria-label="Publication mode" className={inputStyle} value={publishMode} onChange={e=>setPublishMode(e.target.value as 'mock'|'live')}><option value="mock">Simulation only</option><option value="live">Real official API publication</option></select></label>
+        <label className="block">Dispatch mode<select aria-label="Publication mode" className={inputStyle} value={publishMode} onChange={e=>setPublishMode(e.target.value as 'mock'|'live')}><option value="mock">Simulation only</option><option value="live" disabled={!preview.live_platform_enabled}>Real official API publication</option></select></label>
+        {!preview.live_platform_enabled&&<p role="status" className="text-sm">Live publishing is disabled for this platform. You can still simulate.</p>}
         {publishMode==='live'&&<p className="text-sm text-amber-600 dark:text-amber-300">This can send the reviewed content to the connected platform. Publish now is immediate, even if a future planning time was saved. Review account, media, caption and visibility.</p>}
         <pre className="whitespace-pre-wrap break-all text-sm">{JSON.stringify(preview.snapshot, null, 2)}</pre>
         <button disabled={busy} className={buttonStyle} onClick={() => act(async () => {

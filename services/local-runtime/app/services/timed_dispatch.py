@@ -14,7 +14,7 @@ from app import database as db
 from app.core.resource_manager import get_resource_manager
 from app.models.content import ScheduleStatus
 from app.models.publication import PublicationApproval, PublicationAttempt, PublicationTimer
-from app.services.publishing import load_snapshot, fingerprint_payload, dispatch_schedule
+from app.services.publishing import load_snapshot, fingerprint_payload, dispatch_schedule, require_live_platform
 
 logger = logging.getLogger(__name__)
 GRACE_SECONDS = 30
@@ -37,6 +37,8 @@ def timer_receipt(timer: PublicationTimer) -> dict:
 
 async def arm_timer(session, schedule_id: str, fingerprint: str, *, mode: str = "mock", now=None) -> dict:
     schedule, snapshot = await load_snapshot(session, schedule_id)
+    if mode == "live":
+        require_live_platform(snapshot)
     approval = await session.get(PublicationApproval, schedule_id)
     if (schedule.status != ScheduleStatus.APPROVED or approval is None
             or approval.mode != mode or approval.fingerprint != fingerprint

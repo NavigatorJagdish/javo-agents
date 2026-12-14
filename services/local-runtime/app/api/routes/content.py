@@ -18,6 +18,7 @@ from app.core.local_identity import LOCAL_OWNER, OWNER_IDS, ensure_local_owner
 from app.database import get_session
 from app.models.account import SocialAccount
 from app.services.content_planning import SlotInput, suggest_slot
+from app.config import get_settings
 from app.services.publishing import (
     approve_schedule,
     dispatch_schedule,
@@ -366,6 +367,7 @@ async def preview_schedule(schedule_id: str, session: AsyncSession = Depends(get
         "schedule_id": schedule.id,
         "status": schedule.status,
         "snapshot": snapshot,
+        "live_platform_enabled": snapshot["platform"] in get_settings().live_social_platforms,
         "fingerprint": fingerprint_payload(snapshot),
     }
 
